@@ -173,6 +173,10 @@ async fn http() {
         tokio::spawn(async move {
             let (method, path, form, referer, range) = read_request(&mut sock).await;
             let path = path.as_str();
+            let agent = referer.split_once("ua=").map_or("", |(_, a)| a);
+            if !path.starts_with("/media/") {
+                println!("agent {agent:?} {path}");
+            }
             if let Some(rest) = path.strip_prefix("/static/") {
                 let assets = std::env::var("FCQ_MOCK_ASSETS").unwrap_or_else(|_| "tests/assets".into());
                 static FLAKY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

@@ -1,3 +1,4 @@
+use crate::branding::USER_AGENT;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
@@ -69,14 +70,13 @@ fn status(r: &reqwest::Response) -> String {
 
 /// Browser-like agent: some hosts refuse requests without one (catbox).
 pub const AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
-/// Honest agent, for sites (Danbooru) whose Cloudflare blocks fake browser agents and that ask API
-/// clients to identify themselves.
-pub static HONEST_AGENT: LazyLock<String> = LazyLock::new(|| format!("{}/{}", crate::branding::DISPLAY_NAME, env!("CARGO_PKG_VERSION")));
-const HONEST_SITES: [&str; 1] = ["donmai.us"];
+/// Sites that ask clients to identify themselves (Danbooru's Cloudflare also blocks fake browser
+/// agents).
+const HONEST_SITES: [&str; 2] = ["donmai.us", "f-list.net"];
 
 pub fn agent_for(url: &str) -> &'static str {
     let host = reqwest::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_lowercase)).unwrap_or_default();
-    if HONEST_SITES.iter().any(|s| host == *s || host.ends_with(&format!(".{s}"))) { HONEST_AGENT.as_str() } else { AGENT }
+    if HONEST_SITES.iter().any(|s| host == *s || host.ends_with(&format!(".{s}"))) { USER_AGENT.as_str() } else { AGENT }
 }
 const MEDIA_EXTENSIONS: [&str; 18] = ["jpg", "jpeg", "png", "gif", "webp", "avif", "mp4", "webm", "mov", "m4v", "mkv", "mp3", "m4a", "ogg", "oga", "opus", "flac", "wav"];
 const IMAGE_EXTENSIONS: [&str; 6] = ["jpg", "jpeg", "png", "gif", "webp", "avif"];
@@ -706,11 +706,12 @@ mod tests {
 
     #[test]
     fn agents() {
-        assert_eq!(agent_for("https://cdn.donmai.us/original/aa/bb/x.jpg"), *HONEST_AGENT);
-        assert_eq!(agent_for("https://danbooru.donmai.us/posts/1"), *HONEST_AGENT);
+        assert_eq!(agent_for("https://cdn.donmai.us/original/aa/bb/x.jpg"), *USER_AGENT);
+        assert_eq!(agent_for("https://danbooru.donmai.us/posts/1"), *USER_AGENT);
+        assert_eq!(agent_for("https://static.f-list.net/images/avatar/x.png"), *USER_AGENT);
         assert_eq!(agent_for("https://notdonmai.us/x"), AGENT);
         assert_eq!(agent_for("https://img4.gelbooru.com/x.jpg"), AGENT);
-        assert_eq!(*HONEST_AGENT, concat!("FCQ/", env!("CARGO_PKG_VERSION")));
+        assert_eq!(*USER_AGENT, concat!("FCQ/", env!("CARGO_PKG_VERSION")));
     }
 
     #[test]

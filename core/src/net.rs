@@ -160,7 +160,7 @@ pub fn manual() -> Option<Manual> {
 }
 
 pub fn builder() -> reqwest::ClientBuilder {
-    let b = reqwest::Client::builder();
+    let b = reqwest::Client::builder().user_agent(crate::branding::USER_AGENT.as_str());
     match mode() {
         Mode::System => b,
         Mode::Direct => b.no_proxy(),
@@ -253,6 +253,27 @@ mod tests {
         // socks5: we resolve, so a bad name fails before the proxy hears of it.
         let (pport, _) = proxy(true, port).await;
         assert!(upgrade(via(format!("socks5://127.0.0.1:{pport}")), "ws://chat.invalid:9722/").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn requests_name_fcq() {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = l.local_addr().unwrap();
+        let seen = tokio::spawn(async move {
+            let mut heads = Vec::new();
+            for _ in 0..2 {
+                let (mut s, _) = l.accept().await.unwrap();
+                let mut buf = [0u8; 2048];
+                let n = s.read(&mut buf).await.unwrap();
+                heads.push(String::from_utf8_lossy(&buf[..n]).to_lowercase());
+            }
+            heads
+        });
+        let _ = api_client().post(format!("http://{at}/")).send().await;
+        let _ = connect_ws(&format!("ws://{at}/")).await;
+        for head in seen.await.unwrap() {
+            assert!(head.contains(concat!("\r\nuser-agent: fcq/", env!("CARGO_PKG_VERSION"), "\r\n")), "{head}");
+        }
     }
 
     #[test]

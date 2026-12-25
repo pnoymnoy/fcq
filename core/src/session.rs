@@ -10,7 +10,7 @@ use reqwest_websocket::{CloseCode, Message};
 
 pub const HOST: &str = "wss://chat.f-list.net/chat2";
 /// F-List's policy wants a client's own name and version.
-pub const CNAME: &str = crate::branding::FULL_NAME;
+pub const CNAME: &str = crate::branding::DISPLAY_NAME;
 pub const CVERSION: &str = env!("CARGO_PKG_VERSION");
 
 const SENDS: u8 = 3;

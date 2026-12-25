@@ -18,8 +18,7 @@ pub async fn newer(http: &reqwest::Client, url: &str, current: &str) -> Option<(
         tag_name: String,
         html_url: String,
     }
-    // GitHub's API refuses requests without a User-Agent.
-    let r: Release = http.get(url).header("user-agent", crate::preview::HONEST_AGENT.as_str()).send().await.ok()?.error_for_status().ok()?.json().await.ok()?;
+    let r: Release = http.get(url).send().await.ok()?.error_for_status().ok()?.json().await.ok()?;
     let version = r.tag_name.trim_start_matches('v');
     is_newer(version, current).then(|| (version.to_string(), r.html_url))
 }

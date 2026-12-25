@@ -274,6 +274,8 @@ expect_quit "the close prompt's Quit doesn't ask again" "DEVCLOSE picked quit, a
 
 run 9000 --dev-at 1000 --dev-open "chan:frontpage|type:x [eicon]shortx[/eicon]|spots"
 expect "an eicon that isn't square shows square" "apart - frames 50x50"
+other=$(grep '^agent ' "$dir/mock.log" | grep -v '^agent "FCQ/[0-9]' | head -1)
+grep -q '^agent .* /static/' "$dir/mock.log" && [ -z "$other" ] && verdict "site and image requests name FCQ" 1 || verdict "site and image requests name FCQ" 0 "$other"
 run 10000 --dev-at 1000 --dev-open "chan:frontpage|type:x [eicon]flakyx[/eicon]|spots|type:y|type:x [eicon]flakyx[/eicon]|spots"
 expect "an eicon whose load failed draws nothing" "apart - frames -1x-1"
 expect "a failed eicon isn't kept: the next one loads it again" "apart - frames 50x50"

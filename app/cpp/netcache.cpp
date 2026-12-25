@@ -8,6 +8,7 @@
 #include <QtCore/QUrlQuery>
 #include <QtCore/QEventLoop>
 #include <QtCore/QTimer>
+#include <QtGui/QGuiApplication>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkDiskCache>
 #include <QtNetwork/QNetworkReply>
@@ -166,6 +167,7 @@ protected:
     {
         req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
         const bool fromFList = allowedHost(req.url());
+        req.setHeader(QNetworkRequest::UserAgentHeader, QGuiApplication::applicationDisplayName() + u'/' + QCoreApplication::applicationVersion());
         QNetworkReply* reply = QNetworkAccessManager::createRequest(op, req, data);
         connect(reply, &QNetworkReply::redirected, reply, [reply, fromFList](const QUrl& to) {
             if (fromFList && to.scheme() == u"https" && allowedHost(to))
