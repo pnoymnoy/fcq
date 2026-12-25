@@ -22,7 +22,7 @@ Item {
     }
     function start() {
         if (!account.text) return
-        auto = client.autoLogin() && client.phase === "login"
+        auto = remember.checked && client.autoLogin() && client.phase === "login"
         client.loadSavedPassword(account.text)
     }
     Component.onCompleted: if (!held) start()
@@ -49,7 +49,13 @@ Item {
             echoMode: TextInput.Password
             onAccepted: if (login.enabled) login.clicked()
         }
-        CheckBox { id: remember; text: qsTr("Remember password"); checked: true }
+        CheckBox {
+            id: remember
+            objectName: "remember"
+            text: qsTr("Remember password")
+            checked: client.rememberPassword()
+            onToggled: client.setRememberPassword(checked)
+        }
         CheckBox {
             text: qsTr("Log in automatically")
             enabled: remember.checked

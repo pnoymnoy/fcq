@@ -240,6 +240,11 @@ run 8000 --dev-at 1500 --dev-open "account|logoutbutton|loginsettings"
 expect "the header opens this character's menu" "DEVACCOUNT true View Profile,Set Status...,Ads...,Search Characters...,Settings...,Log Out"
 expect "character select has Settings…" "DEVLOGINSETTINGS true"
 
+run 6000 --dev-at 1000 --dev-open rememberpassword
+expect "Remember password starts ticked" "DEVREMEMBER true"
+SETTINGS=$(cat "$dir/config/fcq/settings.json") run 6000 --dev-at 1000 --dev-open rememberpassword
+expect "and stays unticked once unticked" "DEVREMEMBER false"
+
 run 6000 --dev-at 1000 --dev-open newtab
 expect "the + tab adds a tab and shows it" "DEVNEWTAB 2 1"
 

@@ -56,6 +56,10 @@ pub mod qobject {
         #[qinvokable]
         fn set_auto_login(self: &Self, on: bool);
         #[qinvokable]
+        fn remember_password(self: &Self) -> bool;
+        #[qinvokable]
+        fn set_remember_password(self: &Self, on: bool);
+        #[qinvokable]
         fn dialog_size(self: &Self, name: &QString) -> QString;
         #[qinvokable]
         fn set_dialog_size(self: &Self, name: &QString, width: i32, height: i32);
@@ -833,6 +837,16 @@ impl qobject::ChatClient {
     fn set_auto_login(&self, on: bool) {
         let mut g = global();
         g.auto_login = on;
+        save_global(&g);
+    }
+
+    fn remember_password(&self) -> bool {
+        global().remember_password
+    }
+
+    fn set_remember_password(&self, on: bool) {
+        let mut g = global();
+        g.remember_password = on;
         save_global(&g);
     }
 

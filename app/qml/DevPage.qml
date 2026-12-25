@@ -327,6 +327,12 @@ Item {
                 devFind(page.parent.children[1], "settingsButton").clicked()
                 console.log("DEVLOGINSETTINGS", settingsDialog.item?.visible ?? false)
             }
+            else if (what === "rememberpassword") {
+                const box = devFind(page.parent.children[0], "remember")
+                console.log("DEVREMEMBER", box.checked)
+                box.toggle()
+                box.toggled()
+            }
             else if (what.startsWith("key:")) { const [key, mods] = what.slice(4).split(":").map(Number); client.devKey(key, mods || 0) }
             else if (what === "focustext") console.log("DEVFOCUS", JSON.stringify(page.Window.window?.activeFocusItem?.text))
         }
