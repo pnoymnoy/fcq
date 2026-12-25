@@ -37,7 +37,9 @@ TextEdit {
     selectByMouse: selection === null
     persistentSelection: selection !== null
     activeFocusOnPress: selection === null
-    wrapMode: TextEdit.Wrap
+    property bool created: false
+    Component.onCompleted: created = true
+    wrapMode: created ? TextEdit.Wrap : TextEdit.NoWrap
     textFormat: TextEdit.RichText
     color: palette.text
     selectionColor: palette.highlight
