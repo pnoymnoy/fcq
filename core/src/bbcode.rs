@@ -280,7 +280,7 @@ struct Parser<'a> {
     set: Set,
     has_inline: &'a dyn Fn(&str) -> bool,
     disabled: u64,
-    /// Bytes left to look for text tags' closing tags.
+    /// Bytes left to read more than once.
     budget: Cell<usize>,
 }
 
@@ -296,8 +296,11 @@ impl Parser<'_> {
         let mut in_collapse_param = false;
         let mut i = start;
         while i < b.len() {
-            if out.is_none() {
+            if out.is_none() || !self_allowed {
                 if self.budget.get() == 0 {
+                    if let Some(out) = out {
+                        push_text(out, s, Span { start: mark, end: b.len() });
+                    }
                     return (b.len(), false);
                 }
                 self.budget.set(self.budget.get() - 1);
@@ -306,12 +309,12 @@ impl Parser<'_> {
             if c == b'[' && !in_collapse_param {
                 tag_start = i as isize;
                 param_start = -1;
-            } else if c == b'=' && param_start == -1 {
+            } else if c == b'=' && tag_start != -1 && param_start == -1 {
                 param_start = i as isize;
                 if self.set == Set::Profile && substring(s, tag_start + 1, i as isize).trim().eq_ignore_ascii_case("collapse") {
                     in_collapse_param = true;
                 }
-            } else if c == b']' {
+            } else if c == b']' && tag_start != -1 {
                 let param_index = if param_start == -1 { i as isize } else { param_start };
                 let key = substring(s, tag_start + 1, param_index).trim().to_lowercase();
                 if key.is_empty() {
@@ -329,7 +332,7 @@ impl Parser<'_> {
                     i += 1;
                     continue;
                 };
-                if in_collapse_param && substring(s, tag_start + 1, i as isize + 1).trim().to_lowercase().ends_with("[hr]") {
+                if in_collapse_param && i >= 3 && b[i - 3..=i].eq_ignore_ascii_case(b"[hr]") {
                     i += 1;
                     continue;
                 }
@@ -337,6 +340,7 @@ impl Parser<'_> {
                 if !close && depth > 100 {
                     // 3.0 flattens tags this deep but keeps recursing. Hostile nesting would
                     // overflow our stack, so they stay text.
+                    tag_start = -1;
                     i += 1;
                     continue;
                 }
@@ -418,7 +422,7 @@ impl Parser<'_> {
 
 pub fn parse(input: &str, set: Set, has_inline: &dyn Fn(&str) -> bool, disabled: u64) -> Vec<Node> {
     let mut out = Vec::new();
-    let budget = Cell::new(64 * input.len() + 4096);
+    let budget = Cell::new(16 * input.len() + 4096);
     Parser { s: input, set, has_inline, disabled, budget }.parse(0, None, Some(&mut out), ALL, 0);
     out
 }
