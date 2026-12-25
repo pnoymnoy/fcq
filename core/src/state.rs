@@ -665,7 +665,7 @@ impl State {
         }
         match m.kind {
             kind::AD => push_capped(&mut ch.ads, m.clone()),
-            kind::EVENT | kind::WARN => {
+            kind::EVENT | kind::WARN | kind::BCAST => {
                 push_capped(&mut ch.ads, m.clone());
                 push_capped(&mut ch.conv.messages, m.clone());
             }
@@ -2479,6 +2479,31 @@ mod tests {
         s.apply(parse(r#"IGN {"action":"add","character":"Bob"}"#), 2);
         assert_eq!((console(&s), pm(&s), chan(&s)), (before.0 + 1, before.1 + 1, before.2));
         assert_eq!(s.conversation(&ch).unwrap().info, "");
+    }
+
+    #[test]
+    fn broadcasts_show_everywhere_without_logs_or_unread() {
+        let mut s = connected_state();
+        s.settings.log_ads = true;
+        let (ch, pm) = (Key::Channel("frontpage".into()), Key::Private("bob".into()));
+        s.apply(parse(r#"PRI {"character":"Bob","message":"hi"}"#), 1);
+        s.select(pm.clone());
+        s.select(Key::Console);
+        let bro = r#"BRO {"message":"[b]Broadcast from Staff:[/b] restarting","character":"Staff"}"#;
+        let fx = s.apply(parse(bro), 2);
+        let keys: Vec<_> = fx.iter().filter_map(|e| if let Effect::Log { key, .. } = e { Some(key.as_str()) } else { None }).collect();
+        assert!(keys.iter().all(|k| *k == logs::CONSOLE_KEY), "{keys:?}");
+        let shown = |s: &State, k: &Key| s.messages(k).iter().filter(|m| m.kind == kind::BCAST).count();
+        assert_eq!((shown(&s, &Key::Console), shown(&s, &ch), shown(&s, &pm)), (1, 1, 1));
+        for k in [&ch, &pm] {
+            assert_eq!(s.conversation(k).unwrap().unread, Unread::None);
+        }
+        let i = s.channel_index("frontpage").unwrap();
+        assert_eq!(s.channels[i].ads.iter().filter(|m| m.kind == kind::BCAST).count(), 1, "the ads-only view has it too");
+
+        s.settings.broadcasts_console_only = true;
+        s.apply(parse(bro), 3);
+        assert_eq!((shown(&s, &Key::Console), shown(&s, &ch), shown(&s, &pm)), (2, 1, 1));
     }
 
     #[test]

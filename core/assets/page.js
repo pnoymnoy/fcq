@@ -50,13 +50,13 @@
         const p = people[who];
         let cls = "m k" + kind + (flags & 1 ? " own" : "") + (flags & 2 ? " hl" : "");
         let avatar = "";
-        if (p && p[4] && kind !== 5) {
+        if (p && p[4] && kind < 5) {
             cls += " av";
             avatar = `<img class="avi" data-k="${esc(p[4])}" alt="">`;
         }
         const stamp = `<span class="t">[${dated ? esc(days[d].date) + " " : ""}${esc(time)}]</span> `;
         let body;
-        if (kind === 5 || !p) {
+        if (kind >= 5 || !p) {
             body = `<span class="b">${html}</span>`;
         } else {
             const rank = p[2] ? `<span class="r r-${esc(p[2])}" title="${esc((L.ranks || {})[p[2]] || "")}"></span>` : "";

@@ -38,13 +38,14 @@ Rectangle {
     property alias textItem: body
     property real rightInset: 0
 
-    readonly property bool portrait: showPortrait && kind !== 5 && sender !== ""
+    readonly property bool portrait: showPortrait && kind < 5 && sender !== ""
     function compose(html) {
         const t = "<span style='color:" + dim + "'>[" + stamp + "]</span> "
         const badge = rankName ? "<img src='" + Colors.rankIcon(rankName) + "' width=12 height=12> " : ""
         const name = badge + "<a href='user:" + encodeURIComponent(sender) + "' style='text-decoration:none'>"
             + "<b><font color='" + (nameColor || palette.text) + "'>" + Qt.escapeHtml(sender) + "</font></b></a>"
         if (kind === 5) return t + "<span style='color:" + dim + "'>" + html + "</span>"   // event
+        if (kind === 6) return t + html                                                            // broadcast
         // An action is italic, and [i] in it upright (3.0's `.message-action .bbcode em`).
         if (kind === 1) return "<style>i i{font-style:normal}</style>" + t + "<i>*" + name + html + "</i>"
         if (kind === 3) return t + name + " " + html                                              // roll
@@ -52,7 +53,7 @@ Rectangle {
     }
     readonly property string dim: Qt.tint(palette.window, palette.placeholderText).toString()
     readonly property string stamp: timeOnly ? Colors.clock(time) : Colors.time(time, false)
-    readonly property int prefixLength: stamp.length + 3 + (kind === 5 ? 0 : kind === 1 ? 1 + sender.length : kind === 3 ? sender.length + 1 : sender.length + 2) + (rankName && kind !== 5 ? 2 : 0)
+    readonly property int prefixLength: stamp.length + 3 + (kind >= 5 ? 0 : kind === 1 ? 1 + sender.length : kind === 3 ? sender.length + 1 : sender.length + 2) + (rankName && kind < 5 ? 2 : 0)
     width: ListView.view ? ListView.view.width : implicitWidth
     // Clipped to about four lines with a fade at least an eicon tall (same cut over text or
     // images). Only if more is hidden.
@@ -63,7 +64,7 @@ Rectangle {
     height: (clipped ? foldLine.y + fadeHeight : Math.max(body.contentHeight, portrait ? 22 : 0)) + 6
     clip: clipped
     readonly property color rowColor: highlight ? Qt.alpha(Colors.positive, 0.15)
-         : kind === 4 ? Qt.alpha(Colors.negative, 0.2)
+         : kind === 4 || kind === 6 ? Qt.alpha(Colors.negative, 0.2)
          : kind === 2 ? Colors.ad(palette)
          : (shaded || kind === 5) && !Colors.highContrast ? palette.alternateBase : "transparent"
     readonly property color ownTint: Qt.alpha(palette.highlight, 0.08)

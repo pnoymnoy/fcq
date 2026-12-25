@@ -179,7 +179,7 @@ settings! {
     join_messages: bool = false;
         "Conversations", Character, Switch, "Show channel join/leave messages";
     #[about = "Off: they also show in every open channel and private conversation."]
-    broadcasts_console_only: bool = true;
+    broadcasts_console_only: bool = false;
         "Conversations", Character, Switch, "Only show staff broadcasts in the console";
     #[about = "Messages show these tags as typed instead of formatting them."]
     disallowed_tags: Vec<String> = Vec::new();

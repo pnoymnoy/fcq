@@ -37,7 +37,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .k5,.k5 .b{color:var(--dim)}
 .k5{background:var(--alt)}
 .k2{background:var(--ad)}
-.k4{background:color-mix(in srgb,var(--neg) 20%,transparent)}
+.k4,.k6{background:color-mix(in srgb,var(--neg) 20%,transparent)}
 .own{box-shadow:inset 0 0 0 100vmax color-mix(in srgb,var(--sel) 8%,transparent)}
 .m.hl{background:color-mix(in srgb,var(--pos) 15%,transparent);box-shadow:none}
 .m.focus{outline:2px solid var(--sel);outline-offset:-2px}
