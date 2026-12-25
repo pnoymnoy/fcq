@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FCQ
+GenericName=F-Chat Client
+Comment=F-Chat Qt: chat on F-List's F-Chat
+Exec=fcq
+Icon=io.github.pnoymnoy.fcq
+Terminal=false
+Categories=Network;Chat;InstantMessaging;Qt;
+StartupWMClass=fcq

@@ -1,0 +1,7 @@
+/target
+# The release builds' output (packaging/).
+/dist
+# Written by the cxx-qt build for the QML language server (machine-specific paths).
+.qmlls.ini
+# Qt Creator's per-user project state.
+/.qtcreator/

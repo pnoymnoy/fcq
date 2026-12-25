@@ -1,0 +1,24 @@
+{
+    "Q_L1.qpa.DBusSignals": {
+        "DbusSignals": [
+            {
+                "DBusKey": "color-scheme",
+                "DBusLocation": "org.freedesktop.appearance",
+                "Provider": "Kde",
+                "Setting": "ColorScheme"
+            },
+            {
+                "DBusKey": "ColorScheme",
+                "DBusLocation": "org.kde.kdeglobals.General",
+                "Provider": "Kde",
+                "Setting": "Theme"
+            },
+            {
+                "DBusKey": "widgetStyle",
+                "DBusLocation": "org.kde.kdeglobals.KDE",
+                "Provider": "Kde",
+                "Setting": "ApplicationStyle"
+            }
+        ]
+    }
+}

@@ -1,0 +1,12 @@
+[Icon Theme]
+Name=FCQ
+Comment=Breeze's icons for the names FCQ uses (packaging/breeze-icons.sh)
+Directories=16,22
+
+[16]
+Size=16
+Type=Fixed
+
+[22]
+Size=22
+Type=Fixed

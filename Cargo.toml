@@ -1,0 +1,16 @@
+[workspace]
+members = ["core", "app"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+# Release builds (packaging/): whole-program optimization across Rust and C++ (the script sets the
+# linker-plugin flags, which a profile can't carry). Not stripped: packaging/linux.sh splits the
+# symbols off.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1

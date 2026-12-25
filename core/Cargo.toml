@@ -1,0 +1,42 @@
+[package]
+name = "fcq-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+fastrand = "2.5.0"
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink"] }
+getrandom = "0.3.4"
+regex = "1.13.1"
+hyper-util = { version = "0.1.21", default-features = false, features = ["client-proxy"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "form", "http2", "json"] }
+reqwest-websocket = "0.6.0"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util", "process"] }
+unicode-normalization = "0.1"
+zstd = { version = "0.14.4", default-features = false }
+zip = { version = "9.5.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.192"
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6.1"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[features]
+# Test-harness overrides (mock endpoints, loopback previews): never in a normal build.
+dev = []
+# A PM opens when someone starts typing to you. Not in releases.
+typing-opens-pm = []
+
+[dev-dependencies]
+sha2 = "0.11.1"
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+tokio = { version = "1.54.1", features = ["test-util", "macros", "rt"] }

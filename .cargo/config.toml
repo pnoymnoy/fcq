@@ -1,0 +1,3 @@
+# cxx-qt's cargo-only build does not link with GNU ld.bfd.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
