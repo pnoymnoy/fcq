@@ -277,6 +277,9 @@ fn push_text(out: &mut Vec<Node>, s: &str, at: Span) {
 
 /// Qt takes minutes for a long text once no width is left.
 const INDENT_MAX: usize = 320;
+/// Far above real text, far below where Qt gets slow or hangs.
+const RUN_MAX: usize = 1_000;
+const WORD_MAX: usize = 10_000;
 
 fn margins(tag: Tag) -> usize {
     match tag {
@@ -552,7 +555,7 @@ pub fn escape(text: &str) -> String {
 }
 
 pub fn clip(mut text: String) -> String {
-    if let Some((end, _)) = text.char_indices().nth(10_000) {
+    if let Some((end, _)) = text.char_indices().nth(WORD_MAX) {
         text.truncate(end);
         text.push('…');
     }
@@ -594,7 +597,7 @@ impl Renderer<'_> {
 
     /// Extra character added for strikethrough line height on raised text
     fn extra(&mut self, html: &str) {
-        if self.extras < 1000 {
+        if self.extras < RUN_MAX {
             self.extras += 1;
             self.out.html.push_str(html);
             self.pos += 1;
@@ -608,8 +611,8 @@ impl Renderer<'_> {
             let joins = matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}');
             self.word = if c.is_whitespace() && !joins { 0 } else { self.word + 1 };
             self.work += self.word;
-            self.out.long_word |= self.word > 1000 && self.work > 50_000_000;
-            self.blanks <= 1000
+            self.out.long_word |= self.word > RUN_MAX && self.work > WORD_MAX * WORD_MAX / 2;
+            self.blanks <= RUN_MAX
         };
         let text = &text.chars().filter(fits).collect::<String>();
         if self.struck_script() {
@@ -1688,7 +1691,7 @@ mod tests {
     fn raised_text_adds_only_so_much() {
         for text in [format!("[s][sup]{}[/sup][/s]", "a ".repeat(3000)), "[sup]a[/sup]".repeat(3000), "[sub]a[/sub] ".repeat(3000)] {
             let shown = chat(&text, &Context { pieces: true, ..Context::default() });
-            assert_eq!(shown.html.matches('\u{feff}').count(), 1000);
+            assert_eq!(shown.html.matches('\u{feff}').count(), RUN_MAX);
             let visible = regex::Regex::new("<[^>]*>").unwrap().replace_all(&shown.html, "").to_string();
             assert_eq!(shown.pieces.last().unwrap().doc.end, units(visible.trim_end_matches('\u{feff}')), "positions match the text");
             assert_eq!(chat_source(&text, &Context::default(), 0, usize::MAX), text);
@@ -1702,7 +1705,7 @@ mod tests {
             b => panic!("{b:#?}"),
         };
         assert_eq!(title(9000), ["A".to_string(), "é".repeat(9000)]);
-        assert_eq!(title(20_000), ["A".to_string(), "é".repeat(9995) + "…"]);
+        assert_eq!(title(20_000), ["A".to_string(), "é".repeat(WORD_MAX - "A[hr]".len()) + "…"]);
     }
 
     #[test]
@@ -1712,12 +1715,12 @@ mod tests {
             blocks.iter().map(|b| matches!(b, Block::Text(t) if t.long_word)).collect::<Vec<_>>()
         };
         assert_eq!(long(&"a".repeat(6000)), [false], "one pasted code");
-        assert_eq!(long(&"a".repeat(10_001)), [true]);
+        assert_eq!(long(&"a".repeat(WORD_MAX + 1)), [true]);
         assert_eq!(long(&"[b]a[/b][i]a[/i]".repeat(5001)), [true]);
         assert_eq!(long(&"a\u{a0}".repeat(5001)), [true]);
         assert_eq!(long(&("a".repeat(5000) + "\n").repeat(5)), [true], "many add up");
         assert_eq!(long(&("a".repeat(4900) + "[img=1]x[/img]").repeat(5)), [false, false, false, false, true]);
-        assert_eq!(long(&("a".repeat(10_001) + "[img=1]x[/img]" + &"some words ".repeat(1000))), [true, false]);
+        assert_eq!(long(&("a".repeat(WORD_MAX + 1) + "[img=1]x[/img]" + &"some words ".repeat(1000))), [true, false]);
         assert_eq!(long(&"some words ".repeat(100_000)), [false]);
     }
 
@@ -1730,7 +1733,7 @@ mod tests {
         for blank in [' ', '\u{b}', '\u{2003}'] {
             let half = String::from(blank).repeat(40_000);
             let text = format!("a[b]{half}[/b][i]{half}[/i]b");
-            assert_eq!(profile(&text).matches(blank).count() - profile("a[b]x[/b][i]x[/i]b").matches(blank).count(), 1000);
+            assert_eq!(profile(&text).matches(blank).count() - profile("a[b]x[/b][i]x[/i]b").matches(blank).count(), RUN_MAX);
             assert_eq!(chat_source(&text, &Context::default(), 0, usize::MAX), text, "copied whole");
         }
         let art = format!("{}\n", " ".repeat(80)).repeat(50) + "x";
