@@ -1,4 +1,7 @@
-# FCQ
+<p align="center"><img src="app/icons/logo-256.png" alt="FCQ logo" width="200"></p>
+
+> [!CAUTION]
+> This client is still in testing. I've used it personally for some time, but there will likely be bugs that I would never find in my normal use. Being this early on, it's possible for the UI and other items to change significantly with updates.
 
 FCQ (F-Chat Qt) is a desktop client for F-Chat. It's based around the best parts of F-Chat Rising's [(archive)](https://github.com/FatCatClient/fchat-rising) features and GUI, but, instead of an embedded browser, the interface is Qt Quick and the core is Rust, so FCQ stays lighter on memory and fits in with the rest of your desktop.
 
