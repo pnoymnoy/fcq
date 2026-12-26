@@ -563,7 +563,9 @@ Item {
         readOnly: true
         selectByMouse: true
         textFormat: TextEdit.PlainText
-        wrapMode: TextEdit.Wrap
+        property bool created: false
+        Component.onCompleted: created = true
+        wrapMode: created ? TextEdit.Wrap : TextEdit.NoWrap
         color: palette.text
         selectionColor: palette.highlight
         selectedTextColor: palette.highlightedText

@@ -551,6 +551,14 @@ pub fn escape(text: &str) -> String {
     out
 }
 
+pub fn clip(mut text: String) -> String {
+    if let Some((end, _)) = text.char_indices().nth(10_000) {
+        text.truncate(end);
+        text.push('…');
+    }
+    text
+}
+
 fn units(text: &str) -> usize {
     text.chars().filter(|&c| c != '\r').map(char::len_utf16).sum()
 }
@@ -803,7 +811,7 @@ impl Renderer<'_> {
                     self.text_block(&mut text, &mut out);
                     let n = self.collapses;
                     self.collapses += 1;
-                    let title = title.split("[hr]").map(str::to_string).collect();
+                    let title = clip(title.clone()).split("[hr]").map(str::to_string).collect();
                     let indent = self.indent();
                     let align = self.wraps.iter().rev().find(|(tag, _)| matches!(tag, Left | Right | Center | Justify));
                     let align = align.map_or(String::new(), |(tag, _)| format!("{tag:?}").to_lowercase());
@@ -1667,6 +1675,16 @@ mod tests {
             level = body;
         }
         assert_eq!(left, [120, 120, 80, 0, 0]);
+    }
+
+    #[test]
+    fn collapse_titles_are_clipped() {
+        let title = |len: usize| match blocks(&parse(&format!("[collapse=A[hr]{}]x[/collapse]", "é".repeat(len)), Set::Profile, &|_| false, 0), &Context::default()).remove(0) {
+            Block::Collapse { title, .. } => title,
+            b => panic!("{b:#?}"),
+        };
+        assert_eq!(title(9000), ["A".to_string(), "é".repeat(9000)]);
+        assert_eq!(title(20_000), ["A".to_string(), "é".repeat(9995) + "…"]);
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use crate::bbcode::Inline;
+use crate::bbcode::{Inline, clip};
 use crate::state::decode_html;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -31,7 +31,7 @@ fn num(v: &Value) -> Option<u32> {
 
 fn text(v: &Value) -> String {
     // F-List's strings can be HTML-encoded twice.
-    decode_html(&decode_html(v.as_str().unwrap_or_default()))
+    clip(decode_html(&decode_html(v.as_str().unwrap_or_default())))
 }
 
 /// Arrays, or objects keyed by id (older API responses).
