@@ -275,6 +275,17 @@ fn push_text(out: &mut Vec<Node>, s: &str, at: Span) {
     }
 }
 
+/// Qt takes minutes for a long text once no width is left.
+const INDENT_MAX: usize = 320;
+
+fn margins(tag: Tag) -> usize {
+    match tag {
+        Indent => 40,
+        Quote => 80,
+        _ => 0,
+    }
+}
+
 struct Parser<'a> {
     s: &'a str,
     set: Set,
@@ -282,6 +293,7 @@ struct Parser<'a> {
     disabled: u64,
     /// Bytes left to read more than once.
     budget: Cell<usize>,
+    indent: Cell<usize>,
 }
 
 impl Parser<'_> {
@@ -379,10 +391,15 @@ impl Parser<'_> {
                             continue;
                         }
                         Kind::Single => out.push(Node::Tag(tag, param.to_string(), Vec::new(), open, Span { start: open.end, end: open.end })),
+                        Kind::Element if self.indent.get() + margins(tag) > INDENT_MAX => {
+                            (i, _) = self.parse(i + 1, Some((tag, inner)), Some(&mut *out), allowed, depth + 1);
+                        }
                         Kind::Element if tag != Color || COLORS.iter().any(|(n, ..)| *n == param) => {
                             let mut children = Vec::new();
                             let closed;
+                            self.indent.update(|n| n + margins(tag));
                             (i, closed) = self.parse(i + 1, Some((tag, inner)), Some(&mut children), allowed, depth + 1);
+                            self.indent.update(|n| n - margins(tag));
                             let close = if closed { Span { start: s[..i].rfind('[').unwrap_or(i), end: i + 1 } } else { Span { start: b.len(), end: b.len() } };
                             out.push(Node::Tag(tag, param.to_string(), children, open, close));
                         }
@@ -423,7 +440,7 @@ impl Parser<'_> {
 pub fn parse(input: &str, set: Set, has_inline: &dyn Fn(&str) -> bool, disabled: u64) -> Vec<Node> {
     let mut out = Vec::new();
     let budget = Cell::new(16 * input.len() + 4096);
-    Parser { s: input, set, has_inline, disabled, budget }.parse(0, None, Some(&mut out), ALL, 0);
+    Parser { s: input, set, has_inline, disabled, budget, indent: Cell::new(0) }.parse(0, None, Some(&mut out), ALL, 0);
     out
 }
 
@@ -1615,6 +1632,27 @@ mod tests {
             assert_eq!(html.matches('\u{336}').count(), 2, "{html}");
             assert!(html.contains("a\u{336}\u{b}\tb\u{336}"), "{html}");
         }
+    }
+
+    #[test]
+    fn indents_leave_room_for_text() {
+        let render = |text: &str| blocks(&parse(text, Set::Profile, &|_| false, 0), &Context::default());
+        let html = |text: &str| match &render(text)[..] {
+            [Block::Text(t)] => t.html.clone(),
+            b => panic!("{b:#?}"),
+        };
+        let deep = html(&("[indent]".repeat(30) + "x[b]y[/b]" + &"[/indent]".repeat(30) + "z"));
+        assert_eq!(deep.matches("margin-left").count(), 8);
+        assert!(deep.contains(">x<b>y</b><") && deep.ends_with("</div>z</span>"), "{deep}");
+        assert_eq!(html(&("[quote]".repeat(30) + "x")).matches("<blockquote>").count(), 4);
+        assert_eq!(html(&"[indent]a[/indent]".repeat(30)).matches("margin-left").count(), 30);
+        let boxes = render(&("[indent][indent][indent][collapse=a]".repeat(5) + "x"));
+        let (mut level, mut left) = (&boxes[..], Vec::new());
+        while let [Block::Collapse { indent, body, .. }] = level {
+            left.push(*indent);
+            level = body;
+        }
+        assert_eq!(left, [120, 120, 80, 0, 0]);
     }
 
     #[test]
