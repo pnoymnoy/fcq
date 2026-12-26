@@ -85,7 +85,7 @@ FCQ builds on the [F-Chat 3.0 client](https://github.com/f-list/chat3client) by 
 
 Built with [Qt](https://www.qt.io/) and [cxx-qt](https://github.com/KDAB/cxx-qt).
 
-FCQ was made with assistance from LLM models. Most of the automated testing is LLM-generated.
+FCQ was made with assistance from large language models. Most of the automated testing is LLM-generated.
 
 ## License
 
