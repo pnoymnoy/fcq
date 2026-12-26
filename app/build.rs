@@ -24,7 +24,7 @@ fn main() {
         .qt_module("Widgets")
         .qt_module("QuickControls2")
         .qt_module("Network")
-        .qrc_resources(["images/spacer.png", "sounds/attention.mp3", "sounds/login.mp3", "sounds/logout.mp3", "sounds/modalert.mp3", "sounds/newnote.mp3", "colors/dark.colors", "colors/light.colors", "colors/blue.colors", "fonts/fcq-blank.ttf", "fonts/fcq-square.ttf", "qt-dbus-signals.json"])
+        .qrc_resources(["images/spacer.png", "sounds/attention.oga", "sounds/login.oga", "sounds/logout.oga", "sounds/modalert.oga", "sounds/newnote.oga", "colors/dark.colors", "colors/light.colors", "colors/blue.colors", "fonts/fcq-blank.ttf", "fonts/fcq-square.ttf", "qt-dbus-signals.json"])
         .qrc(translations())
         .qrc_resources([16, 22, 32, 48, 64, 256].map(|s| format!("icons/fcq-{s}.png")).into_iter().chain(["icons/fcq-small-32.png", "icons/fcq-small-44.png", "icons/logo-256.png"].map(String::from)).collect::<Vec<_>>())
         .include_dir("cpp/")

@@ -364,7 +364,8 @@ AppDialog {
                                 + "<br>" + qsTr("Built with <a href='https://www.qt.io'>Qt</a> (The Qt Company Ltd and other contributors), <a href='https://www.gnu.org/licenses/lgpl-3.0.html'>LGPL 3.0</a>")
                                 + "<br>" + qsTr("Some toolbar icons: <a href='https://fontawesome.com'>Font Awesome Free</a>, <a href='https://creativecommons.org/licenses/by/4.0/'>CC BY 4.0</a>")
                                 + (["windows", "osx"].includes(Qt.platform.os) ? "" : "<br>" + qsTr("Other icons outside KDE's style: <a href='https://invent.kde.org/frameworks/breeze-icons'>Breeze</a> by KDE, <a href='https://www.gnu.org/licenses/lgpl-3.0.html'>LGPL 3.0</a>"))
-                                + "<br>" + qsTr("Themes and sounds from the F-Chat 3.0 client by F-List")
+                                + "<br>" + qsTr("Sounds: <a href='https://invent.kde.org/plasma/ocean-sound-theme'>Ocean</a> by Guilherme Marçal Silva (KDE), <a href='https://creativecommons.org/licenses/by-sa/4.0/'>CC BY-SA 4.0</a>")
+                                + "<br>" + qsTr("Themes from the F-Chat 3.0 client by F-List")
                                 + (Desktop.licenses() ? "<br><br><a href='%1'>%2</a>".arg(Desktop.licenses()).arg(qsTr("All licenses")) : "")
                         }
                     }

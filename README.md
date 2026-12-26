@@ -81,7 +81,7 @@ The code is in two parts: `core` (Rust: the protocol, logs, BBCode, previews) an
 
 ## Credits
 
-FCQ builds on the [F-Chat 3.0 client](https://github.com/f-list/chat3client) by F-List (its behavior, its themes and its sounds) and on F-Chat Rising [(archive)](https://github.com/FatCatClient/fchat-rising). Previews use [gallery-dl](https://github.com/mikf/gallery-dl). Some icons are from [Font Awesome Free](https://fontawesome.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), and on Linux outside KDE the buttons' and menus' icons are KDE's [Breeze](https://invent.kde.org/frameworks/breeze-icons) ([LGPL 3.0 or later](https://www.gnu.org/licenses/lgpl-3.0.html)).
+FCQ builds on the [F-Chat 3.0 client](https://github.com/f-list/chat3client) by F-List (its behavior and its themes) and on F-Chat Rising [(archive)](https://github.com/FatCatClient/fchat-rising). Previews use [gallery-dl](https://github.com/mikf/gallery-dl). The sounds are from KDE's [Ocean](https://invent.kde.org/plasma/ocean-sound-theme) by Guilherme Marçal Silva ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). Some icons are from [Font Awesome Free](https://fontawesome.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), and on Linux outside KDE the buttons' and menus' icons are KDE's [Breeze](https://invent.kde.org/frameworks/breeze-icons) ([LGPL 3.0 or later](https://www.gnu.org/licenses/lgpl-3.0.html)).
 
 Built with [Qt](https://www.qt.io/) and [cxx-qt](https://github.com/KDAB/cxx-qt).
 

@@ -109,7 +109,7 @@ pub fn sound_file(sound: Sound) -> Option<String> {
         Sound::NewNote => "newnote",
         Sound::Silence => return None,
     };
-    Some(format!("qrc:/qt/qml/fcq/sounds/{name}.mp3"))
+    Some(format!("qrc:/qt/qml/fcq/sounds/{name}.oga"))
 }
 
 pub struct Eicons {
