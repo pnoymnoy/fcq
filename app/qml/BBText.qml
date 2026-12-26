@@ -19,6 +19,7 @@ TextEdit {
     property var selection: null
     property var spots: []
     property bool htmlFollowsColors: false
+    property bool longWord: false
 
     property var revealed: []
     property var shown: null
@@ -39,7 +40,7 @@ TextEdit {
     activeFocusOnPress: selection === null
     property bool created: false
     Component.onCompleted: created = true
-    wrapMode: created ? TextEdit.Wrap : TextEdit.NoWrap
+    wrapMode: !created ? TextEdit.NoWrap : longWord ? TextEdit.WrapAnywhere : TextEdit.Wrap
     textFormat: TextEdit.RichText
     color: palette.text
     selectionColor: palette.highlight

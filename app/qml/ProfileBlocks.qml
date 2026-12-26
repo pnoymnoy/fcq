@@ -48,6 +48,7 @@ ColumnLayout {
                     // A string, so an unchanged block isn't laid out again on a new render.
                     html: block.part.html ?? ""
                     overlays: block.part.overlays ?? []
+                    longWord: block.part.longWord ?? false
                     host: blocks.view
                 }
             }

@@ -390,7 +390,7 @@ fn blocks_json(blocks: &[Block]) -> Value {
     blocks
         .iter()
         .map(|b| match b {
-            Block::Text(r) => json!({ "html": r.html, "overlays": r.overlays }),
+            Block::Text(r) => json!({ "html": r.html, "overlays": r.overlays, "longWord": r.long_word }),
             Block::Collapse { n, title, indent, align, body } => json!({ "collapse": n, "title": title, "indent": indent, "align": align, "body": blocks_json(body) }),
             Block::Image { src, align, indent, nsfw, hidden } => json!({ "image": src, "align": align, "indent": indent, "nsfw": nsfw, "hidden": hidden }),
         })

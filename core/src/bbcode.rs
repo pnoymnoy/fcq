@@ -522,6 +522,7 @@ pub struct Rendered {
     /// Per `<img>` in document order: the image drawn over it (shared decoded eicons and icons).
     pub overlays: Vec<String>,
     pub pieces: Vec<Piece>,
+    pub long_word: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -562,6 +563,8 @@ struct Renderer<'a> {
     collapses: usize,
     pos: usize,
     blanks: usize,
+    word: usize,
+    work: usize,
     atom: Option<Span>,
     wraps: Vec<(Tag, String)>,
     open: Vec<Tag>,
@@ -584,6 +587,10 @@ impl Renderer<'_> {
         // Qt hangs on a very long run of blanks.
         let fits = |c: &char| {
             self.blanks = if c.is_whitespace() && *c != '\n' { self.blanks + 1 } else { 0 };
+            let joins = matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}');
+            self.word = if c.is_whitespace() && !joins { 0 } else { self.word + 1 };
+            self.work += self.word;
+            self.out.long_word |= self.word > 1000 && self.work > 50_000_000;
             self.blanks <= 1000
         };
         let text = &text.chars().filter(fits).collect::<String>();
@@ -776,7 +783,7 @@ impl Renderer<'_> {
 
     fn document(&mut self, nodes: &[Node]) -> Rendered {
         let outer = std::mem::take(&mut self.out);
-        self.pos = 0;
+        (self.pos, self.word) = (0, 0);
         let wraps: Vec<_> = self.wraps.iter().map(|(tag, param)| self.wrapper(*tag, param)).collect();
         self.out.html.push_str("<span style=\"white-space:pre-wrap\">");
         wraps.iter().for_each(|(open, _)| self.out.html.push_str(open));
@@ -885,11 +892,11 @@ impl Renderer<'_> {
 }
 
 fn render(nodes: &[Node], set: Set, cx: &Context) -> Rendered {
-    Renderer { cx, set, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.document(nodes)
+    Renderer { cx, set, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, word: 0, work: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.document(nodes)
 }
 
 pub fn blocks(nodes: &[Node], cx: &Context) -> Vec<Block> {
-    Renderer { cx, set: Set::Profile, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.blocks(nodes)
+    Renderer { cx, set: Set::Profile, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, word: 0, work: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.blocks(nodes)
 }
 
 pub fn chat(text: &str, cx: &Context) -> Rendered {
@@ -1660,6 +1667,22 @@ mod tests {
             level = body;
         }
         assert_eq!(left, [120, 120, 80, 0, 0]);
+    }
+
+    #[test]
+    fn long_words_are_noticed() {
+        let long = |text: &str| {
+            let blocks = blocks(&parse(text, Set::Profile, &|_| true, 0), &Context { inlines: &|_| None, ..Context::default() });
+            blocks.iter().map(|b| matches!(b, Block::Text(t) if t.long_word)).collect::<Vec<_>>()
+        };
+        assert_eq!(long(&"a".repeat(6000)), [false], "one pasted code");
+        assert_eq!(long(&"a".repeat(10_001)), [true]);
+        assert_eq!(long(&"[b]a[/b][i]a[/i]".repeat(5001)), [true]);
+        assert_eq!(long(&"a\u{a0}".repeat(5001)), [true]);
+        assert_eq!(long(&("a".repeat(5000) + "\n").repeat(5)), [true], "many add up");
+        assert_eq!(long(&("a".repeat(4900) + "[img=1]x[/img]").repeat(5)), [false, false, false, false, true]);
+        assert_eq!(long(&("a".repeat(10_001) + "[img=1]x[/img]" + &"some words ".repeat(1000))), [true, false]);
+        assert_eq!(long(&"some words ".repeat(100_000)), [false]);
     }
 
     #[test]
