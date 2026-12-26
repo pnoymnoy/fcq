@@ -573,6 +573,7 @@ struct Renderer<'a> {
     blanks: usize,
     word: usize,
     work: usize,
+    extras: usize,
     atom: Option<Span>,
     wraps: Vec<(Tag, String)>,
     open: Vec<Tag>,
@@ -588,6 +589,15 @@ impl Renderer<'_> {
     fn piece(&mut self, p: Piece) {
         if self.cx.pieces {
             self.out.pieces.push(p);
+        }
+    }
+
+    /// Extra character added for strikethrough line height on raised text
+    fn extra(&mut self, html: &str) {
+        if self.extras < 1000 {
+            self.extras += 1;
+            self.out.html.push_str(html);
+            self.pos += 1;
         }
     }
 
@@ -667,8 +677,7 @@ impl Renderer<'_> {
             self.shown_part(&text[start..end], Span { start: src.start + start, end: src.start + end });
             start = end;
             // Normal text where a line may start or a paragraph end (see struck_script).
-            self.out.html.push_str("<span style=\"vertical-align:baseline\">\u{feff}</span>");
-            self.pos += 1;
+            self.extra("<span style=\"vertical-align:baseline\">\u{feff}</span>");
         }
         self.shown_part(&text[start..], Span { start: src.start + start, end: src.end });
     }
@@ -751,8 +760,7 @@ impl Renderer<'_> {
 
     fn tag(&mut self, tag: Tag, param: &str, children: &[Node], linkify: bool, whole: Span) {
         if tag == Sup {
-            self.out.html.push_str(SUP_ROOM);
-            self.pos += 1;
+            self.extra(SUP_ROOM);
         }
         if WRAPPERS.contains(&tag) {
             let (mut open, mut close) = self.wrapper(tag, param);
@@ -765,8 +773,7 @@ impl Renderer<'_> {
             if raised {
                 // Normal text after it, so a line ending here doesn't take the earlier strikeouts
                 // and underlines to its height (see struck_script).
-                self.out.html.push('\u{feff}');
-                self.pos += 1;
+                self.extra("\u{feff}");
             }
             self.open.pop();
             return;
@@ -791,7 +798,7 @@ impl Renderer<'_> {
 
     fn document(&mut self, nodes: &[Node]) -> Rendered {
         let outer = std::mem::take(&mut self.out);
-        (self.pos, self.word) = (0, 0);
+        (self.pos, self.word, self.extras) = (0, 0, 0);
         let wraps: Vec<_> = self.wraps.iter().map(|(tag, param)| self.wrapper(*tag, param)).collect();
         self.out.html.push_str("<span style=\"white-space:pre-wrap\">");
         wraps.iter().for_each(|(open, _)| self.out.html.push_str(open));
@@ -900,11 +907,11 @@ impl Renderer<'_> {
 }
 
 fn render(nodes: &[Node], set: Set, cx: &Context) -> Rendered {
-    Renderer { cx, set, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, word: 0, work: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.document(nodes)
+    Renderer { cx, set, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, word: 0, work: 0, extras: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.document(nodes)
 }
 
 pub fn blocks(nodes: &[Node], cx: &Context) -> Vec<Block> {
-    Renderer { cx, set: Set::Profile, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, word: 0, work: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.blocks(nodes)
+    Renderer { cx, set: Set::Profile, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, word: 0, work: 0, extras: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.blocks(nodes)
 }
 
 pub fn chat(text: &str, cx: &Context) -> Rendered {
@@ -1675,6 +1682,17 @@ mod tests {
             level = body;
         }
         assert_eq!(left, [120, 120, 80, 0, 0]);
+    }
+
+    #[test]
+    fn raised_text_adds_only_so_much() {
+        for text in [format!("[s][sup]{}[/sup][/s]", "a ".repeat(3000)), "[sup]a[/sup]".repeat(3000), "[sub]a[/sub] ".repeat(3000)] {
+            let shown = chat(&text, &Context { pieces: true, ..Context::default() });
+            assert_eq!(shown.html.matches('\u{feff}').count(), 1000);
+            let visible = regex::Regex::new("<[^>]*>").unwrap().replace_all(&shown.html, "").to_string();
+            assert_eq!(shown.pieces.last().unwrap().doc.end, units(visible.trim_end_matches('\u{feff}')), "positions match the text");
+            assert_eq!(chat_source(&text, &Context::default(), 0, usize::MAX), text);
+        }
     }
 
     #[test]
