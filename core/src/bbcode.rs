@@ -564,7 +564,7 @@ impl Renderer<'_> {
 
     fn visible(&mut self, text: &str, src: Span) {
         if self.struck_script() {
-            let struck: String = text.chars().flat_map(|c| [Some(c), (c != '\n' && c != '\r').then_some('\u{336}')]).flatten().collect();
+            let struck: String = text.chars().flat_map(|c| [Some(c), (!c.is_control()).then_some('\u{336}')]).flatten().collect();
             let n = units(&struck);
             if n > 0 {
                 self.piece(Piece { doc: self.pos..self.pos + n, src: self.atom.unwrap_or(src).start..self.atom.unwrap_or(src).end, atomic: true });
@@ -1606,6 +1606,15 @@ mod tests {
         let nodes = parse("a[sup][s]bc[/s][/sup]", Set::Chat, &|_| false, 0);
         assert_eq!(source("a[sup][s]bc[/s][/sup]", &nodes, &render(&nodes, Set::Chat, &Context { pieces: true, ..Context::default() }).pieces, false, 3, 4), "[sup][s]bc[/s][/sup]");
         assert!(sub(Set::Chat).contains("<sub>x") && sub(Set::Chat).contains("bold"));
+    }
+
+    #[test]
+    fn struck_raised_text_leaves_control_characters_alone() {
+        for tag in ["sup", "sub"] {
+            let html = chat(&format!("[s][{tag}]a\u{b}\tb\n[/{tag}][/s]"), &Context::default()).html;
+            assert_eq!(html.matches('\u{336}').count(), 2, "{html}");
+            assert!(html.contains("a\u{336}\u{b}\tb\u{336}"), "{html}");
+        }
     }
 
     #[test]
