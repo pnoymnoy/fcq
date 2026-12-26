@@ -561,6 +561,7 @@ struct Renderer<'a> {
     spoilers: usize,
     collapses: usize,
     pos: usize,
+    blanks: usize,
     atom: Option<Span>,
     wraps: Vec<(Tag, String)>,
     open: Vec<Tag>,
@@ -580,6 +581,12 @@ impl Renderer<'_> {
     }
 
     fn visible(&mut self, text: &str, src: Span) {
+        // Qt hangs on a very long run of blanks.
+        let fits = |c: &char| {
+            self.blanks = if c.is_whitespace() && *c != '\n' { self.blanks + 1 } else { 0 };
+            self.blanks <= 1000
+        };
+        let text = &text.chars().filter(fits).collect::<String>();
         if self.struck_script() {
             let struck: String = text.chars().flat_map(|c| [Some(c), (!c.is_control()).then_some('\u{336}')]).flatten().collect();
             let n = units(&struck);
@@ -878,11 +885,11 @@ impl Renderer<'_> {
 }
 
 fn render(nodes: &[Node], set: Set, cx: &Context) -> Rendered {
-    Renderer { cx, set, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.document(nodes)
+    Renderer { cx, set, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.document(nodes)
 }
 
 pub fn blocks(nodes: &[Node], cx: &Context) -> Vec<Block> {
-    Renderer { cx, set: Set::Profile, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.blocks(nodes)
+    Renderer { cx, set: Set::Profile, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.blocks(nodes)
 }
 
 pub fn chat(text: &str, cx: &Context) -> Rendered {
@@ -1653,6 +1660,22 @@ mod tests {
             level = body;
         }
         assert_eq!(left, [120, 120, 80, 0, 0]);
+    }
+
+    #[test]
+    fn long_runs_of_blanks_are_cut() {
+        let profile = |text: &str| match &blocks(&parse(text, Set::Profile, &|_| false, 0), &Context::default())[..] {
+            [Block::Text(t)] => t.html.clone(),
+            b => panic!("{b:#?}"),
+        };
+        for blank in [' ', '\u{b}', '\u{2003}'] {
+            let half = String::from(blank).repeat(40_000);
+            let text = format!("a[b]{half}[/b][i]{half}[/i]b");
+            assert_eq!(profile(&text).matches(blank).count() - profile("a[b]x[/b][i]x[/i]b").matches(blank).count(), 1000);
+            assert_eq!(chat_source(&text, &Context::default(), 0, usize::MAX), text, "copied whole");
+        }
+        let art = format!("{}\n", " ".repeat(80)).repeat(50) + "x";
+        assert!(profile(&art).contains(&art));
     }
 
     #[test]
