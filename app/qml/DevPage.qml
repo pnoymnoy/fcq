@@ -160,6 +160,7 @@ Item {
             else if (what === "pin") cv.devPin(mock + "pic.png", () => console.log("DEVPIN", preview.shown, preview.pinned))
             else if (what.startsWith("animcycle:")) devAnimCycle(what.slice(10))
             else if (what === "bigimage") devBigImage.source = "https://static.f-list.net/images/huge.png"
+            else if (what.startsWith("pinmedia:")) preview.togglePin(mock + what.slice(9))
             else if (what.startsWith("winpreview:")) devWinPreview(what.slice(11))
             else if (what.startsWith("chan:")) client.openChannel(what.slice(5))
             else if (what === "homeend") cv.devHomeEnd()

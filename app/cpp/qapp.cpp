@@ -37,6 +37,7 @@
 
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtCore/QLibrary>
 #include <QtCore/QLibraryInfo>
 #include <QtQuickControls2/QQuickStyle>
 #include <QtCore/QTimer>
@@ -64,7 +65,10 @@ static std::vector<char*> s_argv;
 // plugin, so the level is shared.
 extern "C" void av_log_set_level(int level);
 constexpr int AV_LOG_FATAL = 8;
+extern "C" void av_max_alloc(size_t max);
 #endif
+// A 10-bit 4K picture's memory usage
+constexpr size_t kMaxFrameBytes = 4096 * 2304 * 3;
 
 static QtMessageHandler s_defaultHandler = nullptr;
 
@@ -322,6 +326,10 @@ std::unique_ptr<QApplication> fcq_new_application(const rust::Vec<rust::String>&
 {
 #ifdef __linux__
     av_log_set_level(AV_LOG_FATAL);
+    av_max_alloc(kMaxFrameBytes);
+#elif defined(_WIN32)
+    if (const auto limit = reinterpret_cast<void (*)(size_t)>(QLibrary::resolve(QStringLiteral("avutil-61"), "av_max_alloc")))
+        limit(kMaxFrameBytes);
 #endif
     s_defaultHandler = qInstallMessageHandler(filterMessages);
     // Qt may take it from the environment once a window shows.

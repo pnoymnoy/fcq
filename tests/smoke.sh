@@ -416,6 +416,8 @@ expect "Ctrl+B in the snippet editor" 'DEVFOCUS "[b][/b][b]x[/b]"'
 run 9000 --dev-at 1000 --dev-open "chan:frontpage|pin"
 expect "middle-click pins a link's preview" "DEVPIN true true"
 
+run 9000 --dev-at 1000 --dev-open "chan:frontpage|pinmedia:huge.mp4"
+expect "a video with huge pictures isn't decoded" "Qt Multimedia: Invalid data"
 run 9000 --dev-at 1000 --dev-open "chan:frontpage|menupin"
 expect "the menu pins a preview the pointer left" "DEVMENUPIN true true"
 run 9000 --dev-at 1000 --dev-open "chan:frontpage|supersede|supersede2"
