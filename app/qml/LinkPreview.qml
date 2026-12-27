@@ -160,7 +160,7 @@ Item {
         image.source = ""
         if (!found.play) return failed("no local proxy for videos")
         loadTimer.restart()
-        player.source = found.play
+        player.source = "cache:" + found.play
         player.play()
     }
     function failed(why) {

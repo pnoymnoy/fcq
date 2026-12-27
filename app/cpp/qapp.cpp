@@ -334,7 +334,7 @@ std::unique_ptr<QApplication> fcq_new_application(const rust::Vec<rust::String>&
     // Our proxy (http) and qrc sounds, which Qt copies to a temp file (file): FFmpeg may open
     // nothing else (data:, concat:, pipe:...). Rust's set_var doesn't reach Qt on Windows.
     if (!qEnvironmentVariableIsSet("QT_FFMPEG_PROTOCOL_WHITELIST"))
-        qputenv("QT_FFMPEG_PROTOCOL_WHITELIST", "file,http,tcp");
+        qputenv("QT_FFMPEG_PROTOCOL_WHITELIST", "cache,file,http,tcp");
     s_defaultHandler = qInstallMessageHandler(filterMessages);
     // Qt may take it from the environment once a window shows.
     s_launchToken = qgetenv("XDG_ACTIVATION_TOKEN");
