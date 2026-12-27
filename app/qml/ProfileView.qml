@@ -702,6 +702,11 @@ Item {
                 onStatusChanged: if (status === Image.Ready) playing = true
                 TapHandler { onTapped: viewer.close() }
             }
+            Label {
+                anchors.centerIn: parent
+                visible: full.implicitWidth <= 0
+                text: full.status === Image.Loading ? qsTr("Loading…") : qsTr("This image can't be shown.")
+            }
             IconButton {
                 z: 1
                 anchors { top: parent.top; right: parent.right; margins: 4 }

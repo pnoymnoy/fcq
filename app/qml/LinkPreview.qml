@@ -168,6 +168,7 @@ Item {
         if (mode === "image" && !triedVideo) return showVideo()
         if (mode === "video" && !triedImage) return showImage()
         loadTimer.stop()
+        player.stop()
         error = true
         if (Desktop.dev) client.previewPlaybackFailed(url, media, failures)
     }
@@ -212,6 +213,8 @@ Item {
     readonly property bool ready: fit > 0 && (mode === "image" ? image.status === Image.Ready
                                                                : player.playbackState === MediaPlayer.PlayingState)
     readonly property bool audioOnly: mode === "video" && player.hasAudio && !player.hasVideo
+    onReadyChanged: if (ready) loadTimer.stop()
+    onAudioOnlyChanged: if (audioOnly) loadTimer.stop()
 
     Rectangle {
         visible: lp.ready
@@ -232,7 +235,7 @@ Item {
         onStatusChanged: {
             // `playing` turns false after a still picture's one frame and stays false for every
             // later source of this AnimatedImage.
-            if (status === Image.Ready) { playing = true; loadTimer.stop() }
+            if (status === Image.Ready) playing = true
             else if (status === Image.Error && lp.mode === "image" && lp.shown) lp.failed("Qt couldn't decode it as an image")
         }
     }
@@ -241,7 +244,6 @@ Item {
         videoOutput: video
         loops: MediaPlayer.Infinite
         audioOutput: AudioOutput { volume: (lp.volume > 0 ? lp.volume : 50) / 100; muted: lp.muted }
-        onPlaybackStateChanged: if (playbackState === MediaPlayer.PlayingState) loadTimer.stop()
         onErrorOccurred: (error, message) => { if (lp.mode === "video" && lp.shown) lp.failed("Qt Multimedia: " + message) }
     }
     VideoOutput {
