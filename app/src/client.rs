@@ -722,6 +722,7 @@ pub struct ChatClientRust {
     show_on_join: Option<String>,
     joined_ids: Vec<String>,
     hovered: String,
+    preview: Mutex<Option<tokio::task::AbortHandle>>,
     relations: u64,
     /// Events from an older session are dropped.
     session: u64,

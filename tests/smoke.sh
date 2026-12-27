@@ -424,6 +424,9 @@ run 9000 --dev-at 1000 --dev-open "chan:frontpage|menupin"
 expect "the menu pins a preview the pointer left" "DEVMENUPIN true true"
 run 9000 --dev-at 1000 --dev-open "chan:frontpage|supersede|supersede2"
 expect "a new link's lookup doesn't wait behind ones the pointer left" "DEVSUPERSEDE true"
+LOGIN="tester:pw:Tester,Alt Character" run 9000 --dev-tabs 2 --dev-lookups
+expect "tabs don't stop each other's preview lookups" "DEVLOOKUP tab 0"
+expect "(the other one)" "DEVLOOKUP tab 1"
 
 run 9000 --dev-at 1000 --dev-open "chan:frontpage|sharedmenu:Stranger|sharedmenu:Tester|sharedmenu:Bestie"
 expect "Shared Channels is greyed for someone in none of your channels" "DEVSHAREDITEM true false"

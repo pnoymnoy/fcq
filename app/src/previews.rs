@@ -116,8 +116,7 @@ impl qobject::ChatClient {
             remember(&url, &v, Instant::now());
             let _ = thread.queue_guarded(move |obj| obj.preview_resolved(qs(&url), qs(&with_id(v, request))));
         });
-        static LATEST: Mutex<Option<tokio::task::AbortHandle>> = Mutex::new(None);
-        if let Some(old) = LATEST.locked().replace(task.abort_handle()) {
+        if let Some(old) = self.preview.locked().replace(task.abort_handle()) {
             old.abort();
         }
     }

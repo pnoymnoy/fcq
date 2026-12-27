@@ -18,6 +18,16 @@ Item {
         onTriggered: tabs.itemAt(0).client.select(args[at + 1])
     }
     Timer {
+        running: args.includes("--dev-lookups")
+        interval: 3000
+        onTriggered: {
+            for (let i = 0; i < tabs.count; ++i) {
+                tabs.itemAt(i).client.previewResolved.connect(() => console.log("DEVLOOKUP tab", i))
+                tabs.itemAt(i).client.previewResolve("http://127.0.0.1:8722/media/wide.png", true, 0)
+            }
+        }
+    }
+    Timer {
         readonly property int at: args.indexOf("--grab")
         running: at > 0
         interval: Number(args[at + 2] || 1500)
