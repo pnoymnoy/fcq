@@ -418,6 +418,8 @@ expect "middle-click pins a link's preview" "DEVPIN true true"
 
 run 9000 --dev-at 1000 --dev-open "chan:frontpage|pinmedia:huge.mp4"
 expect "a video with huge pictures isn't decoded" "Qt Multimedia: Invalid data"
+run 9000 --dev-at 1000 --dev-open "chan:frontpage|pinmedia:stream.mp3"
+expect "a stream description disguised as music isn't followed" "Qt Multimedia: Could not open file"
 run 9000 --dev-at 1000 --dev-open "chan:frontpage|menupin"
 expect "the menu pins a preview the pointer left" "DEVMENUPIN true true"
 run 9000 --dev-at 1000 --dev-open "chan:frontpage|supersede|supersede2"

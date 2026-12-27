@@ -44,12 +44,6 @@ fn tune_malloc() {}
 fn main() {
     // Environment first, while this is the only thread: setting a variable while another reads one
     // (Qt's, the trim thread's) is UB.
-    // Our proxy (http) and qrc sounds, which Qt copies to a temp file (file): FFmpeg may open
-    // nothing else (data:, concat:, pipe:...).
-    if std::env::var_os("QT_FFMPEG_PROTOCOL_WHITELIST").is_none() {
-        // SAFETY: no other threads exist yet.
-        unsafe { std::env::set_var("QT_FFMPEG_PROTOCOL_WHITELIST", "file,http,tcp") };
-    }
     let proxy = client::global().settings.proxy_mode.clone();
     let address = client::global().settings.proxy_address.clone();
     fcq_core::net::init(&proxy, &address);
