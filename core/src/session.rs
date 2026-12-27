@@ -213,7 +213,8 @@ async fn connect(
                         continue;
                     }
                     Server::Err { number, message } if FATAL.contains(number) => {
-                        let outcome = if DIE.contains(number) { Outcome::Die(message.clone()) } else { lost(message.clone(), connected) };
+                        let die = DIE.contains(number) && !(*number == 30 && reconnect);
+                        let outcome = if die { Outcome::Die(message.clone()) } else { lost(message.clone(), connected) };
                         let _ = events.send(Event::Server(msg));
                         return outcome;
                     }
@@ -447,6 +448,30 @@ mod tests {
             let e = next_matching(&mut ev, |e| matches!(e, Event::Connected { .. })).await;
             assert!(matches!(e, Event::Connected { reconnect } if reconnect == want), "{e:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn too_many_connections_is_final_only_for_a_first_login() {
+        let full = r#"ERR {"number":30,"message":"Too many connections."}"#;
+        let ends = |e: &Event| matches!(e, Event::Connected { reconnect: true } | Event::Closed { reconnecting: false, .. } | Event::Stopped { .. });
+        let host = chat_server(move |n, mut ws| async move {
+            recv(&mut ws).await;
+            ws.send(Message::text(if n == 1 || n == 2 { full } else { NLN })).await.unwrap();
+            if n == 3 {
+                let _ = ws.next().await;
+            }
+        })
+        .await;
+        let (_c, mut ev) = start(account().await, host, Timing { give_up: Duration::from_secs(10), ..fast() });
+        assert_eq!(next_matching(&mut ev, ends).await, Event::Connected { reconnect: true });
+
+        let host = chat_server(move |_, mut ws| async move {
+            recv(&mut ws).await;
+            ws.send(Message::text(full)).await.unwrap();
+        })
+        .await;
+        let (_c, mut ev) = start(account().await, host, fast());
+        assert_eq!(next_matching(&mut ev, ends).await, Event::Closed { reconnecting: false, reason: Some("Too many connections.".into()) });
     }
 
     #[tokio::test]
