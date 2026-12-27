@@ -325,6 +325,11 @@ cp -r "$dir/config" "$dir/kept-config"
 before='rm -rf "$dir/config"; cp -r "$dir/kept-config" "$dir/config"' run 4000 --dev-at 1000 --dev-open draftcheck
 before=
 expect "a draft typed just before quitting is there after a restart" 'DEVSWITCH _ "late draft"'
+for leave in quit disconnect; do
+    run 6000 --dev-at 700 --dev-open "posts:4|$leave"
+    grep -rho 'post 3.npost 4' "$dir/config" >> "$dir/out"
+    expect_quit "messages still waiting are a draft after $leave" 'post 3\npost 4'
+done
 
 run 14000 --dev-at 2000 --dev-open "chan:frontpage|relog:Alt Character|relogcheck"
 expect "the first character had a channel open" "DEVRELOG Tester 1"

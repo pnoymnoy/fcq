@@ -980,6 +980,8 @@ impl qobject::ChatClient {
             open_characters().locked().remove(&c);
         }
         self.as_mut().rust_mut().session += 1;
+        let waiting = self.state.as_ref().map_or_else(Vec::new, State::waiting_posts);
+        self.as_mut().unsent_posts(waiting);
         self.as_mut().logging_out();
         for m in [self.conversations, self.channels] {
             if let Some(m) = model(m) {
@@ -1154,7 +1156,7 @@ impl qobject::ChatClient {
                 fx
             }
             Event::Server(msg) => state.apply(msg, now()),
-            Event::Posted(c) => state.posted(&c, now()),
+            Event::Posted(c) => state.posted(&c),
             Event::Unsent(_) => unreachable!("handled above"),
             Event::BadFrame(e) => return eprintln!("bad frame: {e}"),
             Event::Closed { reconnecting, reason } => {
@@ -1176,20 +1178,11 @@ impl qobject::ChatClient {
     }
 
     fn unsent_posts(mut self: Pin<&mut Self>, posts: Vec<Client>) {
-        self.as_mut().with_state(|s| s.unsent());
-        for c in posts {
-            let (key, text, ad) = match c {
-                Client::Pri { recipient, message } => (Key::Private(recipient.to_lowercase()), message, false),
-                Client::Msg { channel, message } => (Key::Channel(channel.to_lowercase()), message, false),
-                Client::Lrp { channel, message } => {
-                    if let Some(fx) = self.as_mut().rust_mut().get_mut().state.as_mut().and_then(|s| s.unsent_auto_ad(&channel, &message, now())) {
-                        self.as_mut().run(fx);
-                        continue;
-                    }
-                    (Key::Channel(channel.to_lowercase()), message, true)
-                }
-                _ => continue,
-            };
+        for post in posts {
+            let Some(state) = self.as_mut().rust_mut().get_mut().state.as_mut() else { return };
+            let (back, fx) = state.unsent(&post, now());
+            self.as_mut().run(fx);
+            let Some((key, text, ad)) = back else { continue };
             if self.views.contains_key(&key) {
                 self.as_mut().unsent(qs(&key.to_string()), qs(&text), ad);
             } else {

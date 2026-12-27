@@ -233,7 +233,7 @@ pub struct State {
     rejoin: Vec<String>,
     /// A late JCH for them is undone.
     abandoned: HashSet<String>,
-    auto_ads: Vec<(String, String)>,
+    waiting: Vec<Waiting>,
     /// Never pruned. As many as channels with their own words.
     highlight_res: HashMap<String, Option<regex::Regex>>,
     restore_status: Option<(String, String)>,
@@ -241,6 +241,15 @@ pub struct State {
     wanted: Option<(String, String)>,
     idle: Option<Idle>,
     last_post_ms: u64,
+}
+
+#[derive(Debug)]
+struct Waiting {
+    post: Client,
+    key: Key,
+    name: String,
+    line: Message,
+    auto: bool,
 }
 
 /// The status restores once the server's status flood time has passed (`idle_tick`).
@@ -362,7 +371,7 @@ impl State {
             fx: Vec::new(),
             rejoin: Vec::new(),
             abandoned: HashSet::new(),
-            auto_ads: Vec::new(),
+            waiting: Vec::new(),
             highlight_res: HashMap::new(),
             restore_status: None,
             wanted: None,
@@ -575,18 +584,10 @@ impl State {
         }
     }
 
-    fn record(&mut self, key: &Key, m: &Message) {
+    fn record(&mut self, key: &Key, name: &str, m: &Message) {
         match key {
-            Key::Private(n) => {
-                let Some(i) = self.private_index(n) else { return };
-                if self.settings.log_private {
-                    let (log_key, name) = (self.privates[i].conv.log_key.clone(), self.privates[i].character.clone());
-                    self.log(&log_key, &name, m);
-                }
-            }
+            Key::Private(_) if self.settings.log_private => self.log(&logs::pm_key(name), name, m),
             Key::Channel(id) => {
-                let Some(i) = self.channel_index(id) else { return };
-                let (log_key, name) = (self.channels[i].conv.log_key.clone(), self.channels[i].conv.name.clone());
                 let s = &self.settings;
                 let log = if m.kind == kind::AD {
                     s.log_ads
@@ -594,13 +595,13 @@ impl State {
                     !matches!(m.kind, kind::EVENT | kind::WARN | kind::BCAST) && s.log_channels
                 };
                 if log {
-                    self.log(&log_key, &name, m);
+                    self.log(&logs::channel_key(id), name, m);
                 }
                 if m.kind == kind::AD {
-                    self.ad_log.lock().unwrap().add(&m.sender, Ad { channel: name, time: m.time, text: m.text.clone() });
+                    self.ad_log.lock().unwrap().add(&m.sender, Ad { channel: name.into(), time: m.time, text: m.text.clone() });
                 }
             }
-            Key::Console => {}
+            _ => {}
         }
     }
 
@@ -613,7 +614,8 @@ impl State {
         let key = Key::Private(self.privates[i].character.to_lowercase());
         if m.kind != kind::EVENT && m.kind != kind::BCAST {
             if !m.pending {
-                self.record(&key, &m);
+                let name = self.privates[i].character.clone();
+                self.record(&key, &name, &m);
             }
             if !m.sender.eq_ignore_ascii_case(&self.me) && (self.conv_settings(&key).notify != crate::settings::Tri::False || self.mentioned(&key, &m.text)) {
                 self.notify(key.clone(), m.sender.clone(), m.text.to_string(), Some(m.sender.clone()), Sound::Attention);
@@ -655,7 +657,7 @@ impl State {
         }
         let view = self.view_mode(ch);
         if !m.pending {
-            self.record(&key, &m);
+            self.record(&key, &name, &m);
         }
         let bump = !matches!(m.kind, kind::AD | kind::EVENT | kind::WARN | kind::BCAST) && view != "ads" && !self.in_view(&key);
         let ch = &mut self.channels[i];
@@ -680,9 +682,11 @@ impl State {
             return i;
         }
         let display = self.character(name).map_or_else(|| name.to_string(), |c| c.name.clone());
+        let key = Key::Private(display.to_lowercase());
+        let messages = self.waiting.iter().filter(|w| w.key == key).map(|w| w.line.clone()).collect();
         self.privates.push(Private {
             character: display.clone(),
-            conv: Conversation { name: display.clone(), log_key: logs::pm_key(&display), ..Default::default() },
+            conv: Conversation { name: display.clone(), log_key: logs::pm_key(&display), messages, ..Default::default() },
             typing: "clear".into(),
             opened_by_typing: false,
         });
@@ -690,7 +694,7 @@ impl State {
         self.data.recent_private.insert(0, display.clone());
         self.data.recent_private.truncate(MAX_RECENT);
         self.fx.push(Effect::Save);
-        self.fx.push(Effect::Opened(Key::Private(display.to_lowercase())));
+        self.fx.push(Effect::Opened(key));
         if !self.data.pinned.private.iter().any(|p| p.eq_ignore_ascii_case(&display)) {
             self.fx.push(Effect::Prefetch(display.clone()));
         }
@@ -1736,7 +1740,9 @@ impl State {
             Ok(sent) => {
                 self.fx = fx;
                 self.fx.extend(sent);
-                self.auto_ads.push((self.channels[i].id.clone(), text.clone()));
+                if let Some(w) = self.waiting.last_mut() {
+                    w.auto = true;
+                }
                 *last_any_ms = now_ms;
                 let ch = &self.channels[i];
                 c.posted(now_ms, ch.next_ad_ms, &ch.description, rng);
@@ -1836,30 +1842,17 @@ impl State {
             c.error.clear();
             self.fx.push(Effect::Changed(Change::Info(key.clone())));
         }
-        self.show_post(&cmd, (now_ms / 1000) as u32, true);
+        let (k, body) = if ad { (kind::AD, text) } else { message_kind(text) };
+        let me = self.me.clone();
+        let m = Message { pending: true, ..self.msg(k, &me, body, (now_ms / 1000) as u32) };
+        self.add_to(key, m);
+        if let Some(line) = self.lists_mut(key).pop().and_then(|l| l.last().cloned()) {
+            let name = self.conversation(key).map(|c| c.name.clone()).unwrap_or_default();
+            self.waiting.push(Waiting { post: cmd.clone(), key: key.clone(), name, line, auto: false });
+        }
         self.fx.push(Effect::Send(cmd));
         self.last_post_ms = now_ms;
         Ok(self.take())
-    }
-
-    fn show_post(&mut self, client: &Client, now: u32, pending: bool) {
-        let me = self.me.clone();
-        match client {
-            Client::Pri { recipient, message } => {
-                let i = self.open_private_inner(recipient);
-                let (k, text) = message_kind(message);
-                let m = Message { pending, ..self.msg(k, &me, text, now) };
-                self.add_private(i, m);
-            }
-            Client::Msg { channel, message } | Client::Lrp { channel, message } => {
-                if let Some(i) = self.channel_index(channel) {
-                    let (k, text) = if matches!(client, Client::Lrp { .. }) { (kind::AD, message.as_str()) } else { message_kind(message) };
-                    let m = Message { pending, ..self.msg(k, &me, text, now) };
-                    self.add_channel(i, m);
-                }
-            }
-            _ => {}
-        }
     }
 
     fn lists_mut(&mut self, key: &Key) -> Vec<&mut Vec<Message>> {
@@ -1875,72 +1868,45 @@ impl State {
         }
     }
 
-    /// Posts are answered in order, so it's the conversation's oldest waiting line of that sort.
-    /// One no longer shown (tab closed) is shown and logged now.
-    pub fn posted(&mut self, client: &Client, now: u32) -> Vec<Effect> {
-        if let Client::Lrp { channel, message } = client {
-            self.forget_auto_ad(channel, message);
-        }
-        let key = match client {
-            Client::Pri { recipient, .. } => Key::Private(recipient.to_lowercase()),
-            Client::Msg { channel, .. } | Client::Lrp { channel, .. } => match self.channel_index(channel) {
-                Some(i) => Key::Channel(self.channels[i].id.clone()),
-                None => return self.take(),
-            },
-            _ => return self.take(),
-        };
-        let ad = matches!(client, Client::Lrp { .. });
-        let mut lists = self.lists_mut(&key);
-        let seq = lists.iter().filter_map(|l| l.iter().find(|m| m.pending && (m.kind == kind::AD) == ad).map(|m| m.seq)).min();
-        let Some(seq) = seq else {
-            self.show_post(client, now, false);
-            return self.take();
-        };
-        let mut done = None;
-        for l in &mut lists {
-            if let Some(m) = l.iter_mut().find(|m| m.seq == seq) {
-                m.pending = false;
-                done = Some(m.clone());
+    fn waited(&mut self, post: &Client) -> Option<Waiting> {
+        let at = self.waiting.iter().position(|w| w.post == *post)?;
+        Some(self.waiting.remove(at))
+    }
+
+    pub fn posted(&mut self, post: &Client) -> Vec<Effect> {
+        if let Some(w) = self.waited(post) {
+            for l in self.lists_mut(&w.key) {
+                if let Some(m) = l.iter_mut().find(|m| m.seq == w.line.seq) {
+                    m.pending = false;
+                }
             }
-        }
-        if let Some(m) = done {
-            self.record(&key, &m);
-            self.fx.push(Effect::Changed(Change::Message(key, seq)));
+            self.record(&w.key, &w.name, &w.line);
+            self.fx.push(Effect::Changed(Change::Message(w.key, w.line.seq)));
         }
         self.take()
     }
 
-    fn forget_auto_ad(&mut self, channel: &str, text: &str) -> bool {
-        let Some(at) = self.auto_ads.iter().position(|(c, t)| c.eq_ignore_ascii_case(channel) && t == text) else { return false };
-        self.auto_ads.remove(at);
-        true
-    }
-
-    pub fn unsent_auto_ad(&mut self, channel: &str, text: &str, now: u32) -> Option<Vec<Effect>> {
-        if !self.forget_auto_ad(channel, text) {
-            return None;
+    pub fn unsent(&mut self, post: &Client, now: u32) -> (Option<(Key, String, bool)>, Vec<Effect>) {
+        let Some(w) = self.waited(post) else { return (None, self.take()) };
+        for l in self.lists_mut(&w.key) {
+            l.retain(|m| m.seq != w.line.seq);
         }
-        if let Some(i) = self.channel_index(channel) {
+        self.fx.push(Effect::Changed(Change::Messages(w.key.clone())));
+        if w.auto {
             let m = self.event("Automatic ad not posted.", now);
-            self.add_channel(i, m);
+            self.add_to(&w.key, m);
+            return (None, self.take());
         }
-        Some(self.take())
+        let back = match w.post {
+            Client::Lrp { message, .. } => Some((w.key, message, true)),
+            Client::Pri { message, .. } | Client::Msg { message, .. } => Some((w.key, message, false)),
+            _ => None,
+        };
+        (back, self.take())
     }
 
-    pub fn unsent(&mut self) -> Vec<Effect> {
-        let keys: Vec<Key> = self.privates.iter().map(|p| Key::Private(p.character.to_lowercase())).chain(self.channels.iter().map(|c| Key::Channel(c.id.clone()))).collect();
-        for key in keys {
-            let mut changed = false;
-            for l in self.lists_mut(&key) {
-                let before = l.len();
-                l.retain(|m| !m.pending);
-                changed |= l.len() != before;
-            }
-            if changed {
-                self.fx.push(Effect::Changed(Change::Messages(key)));
-            }
-        }
-        self.take()
+    pub fn waiting_posts(&self) -> Vec<Client> {
+        self.waiting.iter().map(|w| w.post.clone()).collect()
     }
 }
 
@@ -2194,7 +2160,7 @@ mod tests {
         let ad = s.channels[0].ads.last().unwrap();
         assert!(&*ad.text == "an ad" && ad.pending && s.channels[0].both.last().unwrap().pending, "shown at once, waiting");
         assert!(s.ad_log.lock().unwrap().get("Me").is_none(), "not in the ad log yet");
-        let fx = s.posted(cmd, 2);
+        let fx = s.posted(cmd);
         let ad = s.channels[0].ads.last().unwrap();
         assert!(&*ad.text == "an ad" && !ad.pending && ad.time == 1 && !s.channels[0].both.last().unwrap().pending);
         assert!(logged(&fx) && fx.contains(&Effect::Changed(Change::Message(key.clone(), ad.seq))), "{fx:?}");
@@ -2219,22 +2185,20 @@ mod tests {
         let ch = Key::Channel("frontpage".into());
         let cmd = |fx: Vec<Effect>| fx.into_iter().find_map(|e| if let Effect::Send(c) = e { Some(c) } else { None }).unwrap();
         let one = cmd(s.send(&bob, "same", false, 4_000).unwrap());
-        cmd(s.send(&bob, "same", false, 5_000).unwrap());
-        cmd(s.send(&ch.clone(), "/me waves", false, 5_000).unwrap());
+        let two = cmd(s.send(&bob, "same", false, 5_000).unwrap());
+        let waves = cmd(s.send(&ch.clone(), "/me waves", false, 5_000).unwrap());
         let pending = |s: &State, k: &Key| s.messages(k).iter().filter(|m| m.pending).map(|m| m.time).collect::<Vec<_>>();
         assert_eq!(pending(&s, &bob), [4, 5]);
-        s.posted(&one, 6);
+        s.posted(&one);
         assert_eq!(pending(&s, &bob), [5], "the oldest waiting one is answered first");
-        s.posted(&Client::Lrp { channel: "Frontpage".into(), message: "a campaign's ad".into() }, 6);
-        assert_eq!(pending(&s, &ch), [5], "an ad doesn't answer a waiting chat line");
-        let fx = s.unsent();
-        assert!(fx.contains(&Effect::Changed(Change::Messages(bob.clone()))) && fx.contains(&Effect::Changed(Change::Messages(ch.clone()))));
+        let (back, fx) = s.unsent(&two, 6);
+        assert!(back == Some((bob.clone(), "same".into(), false)) && fx.contains(&Effect::Changed(Change::Messages(bob.clone()))));
+        assert_eq!(pending(&s, &ch), [5]);
+        let (back, fx) = s.unsent(&waves, 6);
+        assert!(back == Some((ch.clone(), "/me waves".into(), false)) && fx.contains(&Effect::Changed(Change::Messages(ch.clone()))));
         assert!(pending(&s, &bob).is_empty() && pending(&s, &ch.clone()).is_empty());
         assert_eq!(s.messages(&bob).iter().filter(|m| &*m.text == "same").count(), 1, "the answered one stays");
         assert!(!s.channels[0].both.iter().any(|m| &*m.text == "waves"));
-        let fx = s.posted(&Client::Pri { recipient: "carol".into(), message: "late".into() }, 7);
-        assert!(fx.iter().any(|e| matches!(e, Effect::Log { .. })));
-        assert!(s.messages(&Key::Private("carol".into())).iter().any(|m| &*m.text == "late" && !m.pending));
     }
 
     #[test]
@@ -2568,15 +2532,55 @@ mod tests {
     }
 
     #[test]
+    fn a_confirmed_post_finds_its_own_line() {
+        let logged = |fx: &[Effect]| fx.iter().filter_map(|e| if let Effect::Log { key, record, .. } = e { Some((key.clone(), record.text.clone())) } else { None }).collect::<Vec<_>>();
+        let sent = |fx: Vec<Effect>| fx.into_iter().find_map(|e| if let Effect::Send(c) = e { Some(c) } else { None }).unwrap();
+        let bob = Key::Private("bob".into());
+        let shown = |s: &State| s.messages(&bob).iter().map(|m| (m.text.to_string(), m.pending)).collect::<Vec<_>>();
+        let start = || {
+            let mut s = connected_state();
+            s.apply(parse(r#"NLN {"identity":"Bob","gender":"Male","status":"online"}"#), 0);
+            s.open_private("Bob");
+            let first = sent(s.send(&bob, "first", false, 1_000).unwrap());
+            (s, first)
+        };
+        let (mut s, first) = start();
+        s.close(&bob);
+        s.open_private("Bob");
+        assert_eq!(shown(&s), [("first".into(), true)], "still waiting in the reopened tab");
+        let second = sent(s.send(&bob, "second", false, 2_000).unwrap());
+        assert_eq!(logged(&s.posted(&first)), [("bob".into(), "first".into())]);
+        assert_eq!(shown(&s), [("first".into(), false), ("second".into(), true)]);
+        assert_eq!(logged(&s.posted(&second)), [("bob".into(), "second".into())]);
+
+        let (mut s, first) = start();
+        s.clear(&bob);
+        let second = sent(s.send(&bob, "second", false, 2_000).unwrap());
+        assert_eq!(logged(&s.posted(&first)), [("bob".into(), "first".into())], "cleared, but in the log");
+        assert_eq!(shown(&s), [("second".into(), true)]);
+        assert_eq!(logged(&s.posted(&second)), [("bob".into(), "second".into())]);
+
+        let (mut s, first) = start();
+        s.close(&bob);
+        assert_eq!(logged(&s.posted(&first)), [("bob".into(), "first".into())]);
+        assert!(s.private_index("bob").is_none(), "the closed tab stays closed");
+    }
+
+    #[test]
     fn an_unsent_campaign_ad_isnt_handed_back_to_the_composer() {
         let mut s = connected_state();
-        s.auto_ads.push(("frontpage".into(), "buy".into()));
-        s.auto_ads.push(("frontpage".into(), "sell".into()));
-        assert!(s.unsent_auto_ad("Frontpage", "mine", 5).is_none(), "a manual ad goes back");
-        assert!(s.unsent_auto_ad("Frontpage", "buy", 5).is_some());
-        assert_eq!(s.messages(&Key::Channel("frontpage".into())).last().map(|m| &*m.text), Some("Automatic ad not posted."));
-        s.posted(&Client::Lrp { channel: "Frontpage".into(), message: "sell".into() }, 6);
-        assert!(s.auto_ads.is_empty());
+        let front = Key::Channel("frontpage".into());
+        let mut post = |text: &str, auto: bool| {
+            s.send(&front, text, true, 601_000 * (s.seq + 1)).unwrap();
+            let w = s.waiting.last_mut().unwrap();
+            w.auto = auto;
+            w.post.clone()
+        };
+        let (mine, buy) = (post("mine", false), post("buy", true));
+        assert_eq!(s.unsent(&mine, 5).0, Some((front.clone(), "mine".into(), true)), "a manual ad goes back");
+        assert_eq!(s.unsent(&buy, 5).0, None);
+        assert_eq!(s.messages(&front).last().map(|m| &*m.text), Some("Automatic ad not posted."));
+        assert!(s.waiting.is_empty());
     }
 
     #[test]

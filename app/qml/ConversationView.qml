@@ -84,7 +84,7 @@ Item {
     // In case the client goes before the views do on quit.
     Connections {
         target: Qt.application
-        function onAboutToQuit() { if (view.client) view.saveDraft() }
+        function onAboutToQuit() { view.client?.disconnect() }
     }
     Timer { id: draftTimer; interval: 1000; onTriggered: view.client.setDraft(view.loaded, input.text) }
 

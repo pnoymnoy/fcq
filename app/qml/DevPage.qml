@@ -173,6 +173,11 @@ Item {
             else if (what === "input") cv.devInput()
             else if (what === "spell") cv.devSpellCheck()
             else if (what === "draftcheck") cv.devSwitch()
+            else if (what.startsWith("posts:")) {
+                client.openPrivate("Bestie")
+                for (let i = 1; i <= Number(what.slice(6)); ++i) client.send("@bestie", "post " + i, false)
+            }
+            else if (what === "quit") Qt.quit()
             else if (what.startsWith("typequit:")) { cv.devType(what.slice(9)); Qt.quit() }
             else if (what === "console") client.select("_")
             else if (what === "consolecheck") cv.devConsole()
