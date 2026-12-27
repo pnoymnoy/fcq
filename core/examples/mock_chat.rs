@@ -220,6 +220,21 @@ async fn http() {
                 let _ = sock.write_all(b"HTTP/1.1 302 Found\r\nlocation: http://localhost:8722/media/pic.png\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").await;
                 return;
             }
+            if path.starts_with("/media/page/") || path.starts_with("/media/signed/") {
+                static PAGES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+                let file = path.split('?').next().unwrap_or(path).rsplit('/').next().unwrap_or("");
+                let answer = if path.starts_with(&format!("/media/signed/{}/", PAGES.load(std::sync::atomic::Ordering::Relaxed))) {
+                    format!("HTTP/1.1 302 Found\r\nlocation: /media/{file}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                } else if path.starts_with("/media/signed/") {
+                    format!("HTTP/1.1 302 Found\r\nlocation: /media/page/{file}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                } else {
+                    let n = if method == "HEAD" { 0 } else { PAGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1 };
+                    println!("page {path} signed {n}");
+                    format!("HTTP/1.1 200 OK\r\ncontent-type: text/html\r\nconnection: close\r\n\r\n<a href=\"/media/signed/{n}/{file}\">Download</a>")
+                };
+                let _ = sock.write_all(answer.as_bytes()).await;
+                return;
+            }
             if let Some(file) = path.strip_prefix("/media/") {
                 println!("media {method} {path} referer={referer:?} range={range:?}");
                 // `FCQ_PREVIEW_LOCAL=1` lets previews hit loopback.

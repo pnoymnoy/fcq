@@ -169,6 +169,8 @@ Item {
         if (mode === "video" && !triedImage) return showImage()
         loadTimer.stop()
         player.stop()
+        // Retry a failed address once.
+        if (found.cached) return reload()
         error = true
         if (Desktop.dev) client.previewPlaybackFailed(url, media, failures)
     }

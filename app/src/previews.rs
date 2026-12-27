@@ -77,6 +77,7 @@ impl qobject::ChatClient {
                     }
                     v["play"] = json!(play);
                     remember(&url, &v, at);
+                    v["cached"] = json!(true);
                 }
                 let _ = thread.queue_guarded(move |obj| obj.preview_resolved(qs(&url), qs(&with_id(v, request))));
             });

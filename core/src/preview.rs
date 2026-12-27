@@ -99,7 +99,8 @@ pub(crate) fn client_within(connect: std::time::Duration, read: std::time::Durat
     });
     let local_ok = dev_env!("FCQ_PREVIEW_LOCAL").is_some();
     let proxies = ["http://example.com/", "https://example.com/"].iter().filter_map(|d| crate::net::system_proxy(d)?.uri().host().map(|h| h.trim_matches(['[', ']']).to_lowercase())).collect();
-    crate::net::builder().connect_timeout(connect).read_timeout(read).redirect(policy).dns_resolver(PublicOnly { local_ok, proxies }).build().unwrap_or_default()
+    // reqwest's own Referer after a redirect is the whole previous address.
+    crate::net::builder().connect_timeout(connect).read_timeout(read).redirect(policy).referer(false).dns_resolver(PublicOnly { local_ok, proxies }).build().unwrap_or_default()
 }
 
 /// Public addresses only (DNS rebinding: a public name may point at 127.0.0.1 or a router).
@@ -229,23 +230,19 @@ pub async fn resolve(http: &reqwest::Client, url: &str, t: &mut Trace) -> Result
     if found.user_agent == AGENT {
         found.user_agent = agent_for(&found.url).into();
     }
-    // Found on a page: that page is the Referer. Direct link: its own host, which hotlink
-    // protection takes as the site itself (Fandom's static.wikia.nocookie.net 404s on
-    // https://nocookie.net/).
+    // The whole host: Fandom's static.wikia.nocookie.net 404s on https://nocookie.net/.
     if found.referrer.is_empty() {
-        found.referrer = if found.via == "direct" { own_host(&found.url) } else { url.to_string() };
+        found.referrer = own_host(if found.via == "direct" { &found.url } else { url });
     }
     Ok(found)
 }
 
 /// Rewrites for links the steps below get wrong: a `.gif` counts as a direct link before the tools
-/// run, and Imgur's mp4 is a tenth of its gif. tmpfiles.org's page ends in the file's name and
-/// gallery-dl does not know it.
+/// run, and Imgur's mp4 is a tenth of its gif.
 static RULES: LazyLock<Vec<(Regex, fn(&regex::Captures) -> String)>> = LazyLock::new(|| {
     let r = |p: &str| Regex::new(p).unwrap();
     vec![
         (r(r"^https?://i\.imgur\.com/([A-Za-z0-9]+)\.gifv?(?:[?#].*)?$"), |c| format!("https://i.imgur.com/{}.mp4", &c[1])),
-        (r(r"^https?://(?:www\.)?tmpfiles\.org/(\d+/[^?#]+)"), |c| format!("https://tmpfiles.org/dl/{}", &c[1])),
     ]
 });
 
@@ -274,11 +271,14 @@ async fn find(http: &reqwest::Client, url: &str, t: &mut Trace) -> Result<Media,
         return Ok(Media { image: kind.starts_with("image/"), ..Media::plain(landed, "direct") });
     }
     if let Some(m) = gallery_dl(url, t).await {
-        if previewable(&m.url) {
+        if m.url == *url && kind.starts_with("text/html") {
+            t.note("gallery-dl: took the page for a file".into());
+        } else if previewable(&m.url) {
             t.note(format!("gallery-dl: {}", m.url));
             return Ok(m);
+        } else {
+            t.note(format!("gallery-dl: not previewable: {}", m.url));
         }
-        t.note(format!("gallery-dl: not previewable: {}", m.url));
     }
     match page_meta(http, url, t).await {
         Some(found) if previewable(&found) => {
@@ -583,12 +583,18 @@ async fn page_meta(http: &reqwest::Client, url: &str, t: &mut Trace) -> Option<S
     found
 }
 
-static ELEMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?is)<(video|source|img)\b[^>]*>"#).unwrap());
+static ELEMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?is)<(video|source|img|a)\b[^>]*>"#).unwrap());
 static DATA_VIDEO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)\bdata-(?:webm|mp4)\s*=\s*(?:"([^"]*)"|'([^']*)')"#).unwrap());
 static ANY_ATTR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)\b([a-z][a-z0-9:_-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')"#).unwrap());
 
+/// tmpfiles.org only links to it: `/dl/<token>/<id>/clip.mp4`.
+fn own_file(href: &str, page: &reqwest::Url) -> bool {
+    let name = |u: &reqwest::Url| u.path().rsplit('/').next().map(str::to_string);
+    media_extension(page.path()) && page.join(&crate::state::decode_html(href)).is_ok_and(|u| u.path() != page.path() && name(&u) == name(page))
+}
+
 fn parse_meta(html: &str, base: &reqwest::Url) -> Option<String> {
-    const RANKS: [&str; 10] = ["og:video:secure_url", "og:video:url", "og:video", "<video>", "data-", "og:image:secure_url", "og:image", "img#image", "twitter:image", "<img>"];
+    const RANKS: [&str; 11] = ["og:video:secure_url", "og:video:url", "og:video", "<video>", "data-", "<a>", "og:image:secure_url", "og:image", "img#image", "twitter:image", "<img>"];
     let rank = |what: &str| RANKS.iter().position(|r| *r == what);
     let mut found: Vec<(usize, String)> = Vec::new();
     for tag in META.find_iter(html) {
@@ -610,12 +616,13 @@ fn parse_meta(html: &str, base: &reqwest::Url) -> Option<String> {
     for tag in ELEMENT.captures_iter(html) {
         let attrs: std::collections::HashMap<String, &str> =
             ANY_ATTR.captures_iter(&tag[0]).map(|a| (a[1].to_lowercase(), a.get(2).or(a.get(3)).map_or("", |m| m.as_str()))).collect();
-        let src = attrs.get("src").copied().unwrap_or("");
+        let src = attrs.get("src").or(attrs.get("href")).copied().unwrap_or("");
         let what = match tag[1].to_lowercase().as_str() {
             "video" => "<video>",
             "source" if attrs.get("type").is_some_and(|t| t.starts_with("video/")) || media_extension(src) => "<video>",
             "img" if attrs.get("id") == Some(&"image") => "img#image",
             "img" => "<img>",
+            "a" if own_file(src, base) => "<a>",
             _ => "",
         };
         if !src.is_empty()
@@ -682,8 +689,6 @@ mod tests {
         assert_eq!(rw("https://i.imgur.com/AbC123.gif?x=1").as_deref(), Some("https://i.imgur.com/AbC123.mp4"));
         assert_eq!(rw("https://i.imgur.com/AbC123.png"), None);
         assert_eq!(rw("https://example.com/gif/1"), None);
-        assert_eq!(rw("https://tmpfiles.org/12345/a%20b.png").as_deref(), Some("https://tmpfiles.org/dl/12345/a%20b.png"));
-        assert_eq!(rw("https://tmpfiles.org/dl/12345/a.png"), None);
     }
 
     #[test]
@@ -701,6 +706,10 @@ mod tests {
         assert_eq!(parse_meta(both, &base).as_deref(), Some("https://site.example/og.jpg"));
         let plain = r#"<img src="data:image/gif;base64,R0lGOD"><img src="/files/1.png"><img src="/2.png">"#;
         assert_eq!(parse_meta(plain, &base).as_deref(), Some("https://site.example/files/1.png"));
+        let file = reqwest::Url::parse("https://site.example/x1/a%20b.mp4").unwrap();
+        let links = r#"<a href="/x1/a b.mp4">a b</a><a href="/other.mp4">x</a><a class="download" href="/dl/9.f/x1/a%20b.mp4?s=1&amp;t=2">Get</a><img src="/logo.png">"#;
+        assert_eq!(parse_meta(links, &file).as_deref(), Some("https://site.example/dl/9.f/x1/a%20b.mp4?s=1&t=2"));
+        assert_eq!(parse_meta(links, &base).as_deref(), Some("https://site.example/logo.png"));
         assert_eq!(parse_meta(&format!("{plain}<meta name=\"twitter:image\" content=\"/tw.jpg\">"), &base).as_deref(), Some("https://site.example/tw.jpg"));
     }
 
