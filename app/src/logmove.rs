@@ -292,11 +292,11 @@ fn import(plan: &Value, job: &Job) -> End {
                 if let Some(f) = failures(&r) {
                     error = true;
                     text.push(f);
-                    if was_folder {
-                        text.push(translate("LogMove", "Logs stay in F-Chat's folder."));
-                    }
                 }
-                copied = Some(r.folder_size);
+                if was_folder && !switched {
+                    text.push(translate("LogMove", "Logs stay in F-Chat's folder."));
+                }
+                copied = switched.then_some(r.folder_size);
             }
             Err(e) => {
                 error = true;
