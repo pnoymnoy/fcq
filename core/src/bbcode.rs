@@ -829,7 +829,7 @@ impl Renderer<'_> {
                     self.text_block(&mut text, &mut out);
                     let n = self.collapses;
                     self.collapses += 1;
-                    let title = clip(title.clone()).split("[hr]").map(str::to_string).collect();
+                    let title = clip(title.clone()).split("[hr]").map(|t| if self.cx.fancy { fancy::plain(t).into_owned() } else { t.to_string() }).collect();
                     let indent = self.indent();
                     let align = self.wraps.iter().rev().find(|(tag, _)| matches!(tag, Left | Right | Center | Justify));
                     let align = align.map_or(String::new(), |(tag, _)| format!("{tag:?}").to_lowercase());
@@ -1504,6 +1504,12 @@ mod tests {
         assert!(r.html.contains("Hi ") && r.html.contains("https://a.b/𝐱") && r.html.contains("world"), "{}", r.html);
         assert!(chat(input, &Context::default()).html.contains("𝐇𝐢"));
         assert_eq!(chat_source("𝐇𝐢 x", &cx, 1, 2), "𝐢");
+        let nodes = parse("[collapse=𝕋𝕚𝕥𝕝𝕖[hr]ｔｗｏ]x[/collapse]", Set::Profile, &|_| false, 0);
+        let title = |cx| match blocks(&nodes, cx).remove(0) {
+            Block::Collapse { title, .. } => title,
+            b => panic!("{b:#?}"),
+        };
+        assert_eq!((title(&cx), title(&Context::default())), (vec!["Title".into(), "two".into()], vec!["𝕋𝕚𝕥𝕝𝕖".into(), "ｔｗｏ".into()]));
     }
 
     #[test]
