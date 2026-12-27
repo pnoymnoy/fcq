@@ -138,20 +138,25 @@ Item {
         ]
         devSteps.start()
     }
-    function devPin(url, done) {
-        const at = () => {
-            for (let i = messageList.count - 1; i >= 0; --i) {
-                const line = messageList.itemAtIndex(i)
-                if (!line || !line.raw.includes(url)) continue
-                const te = line.textItem
-                for (let y = 2; y < te.height; y += 4)
-                    for (let x = 2; x < te.width; x += 4)
-                        if (te.linkAt(x, y) === url) return te.mapToItem(null, x + 2, y)
-            }
-            console.log("DEVPIN no link")
-            return Qt.point(0, 0)
+    function devLinkPoint(url) {
+        for (let i = messageList.count - 1; i >= 0; --i) {
+            const line = messageList.itemAtIndex(i)
+            if (!line || !line.raw.includes(url)) continue
+            const te = line.textItem
+            for (let y = 2; y < te.height; y += 4)
+                for (let x = 2; x < te.width; x += 4)
+                    if (te.linkAt(x, y) === url) return te.mapToItem(null, x + 2, y)
         }
-        const mouse = (what, dx) => () => { const p = at(); client.devMouse(what, p.x + dx, p.y) }
+        console.log("DEVPIN no link")
+        return Qt.point(0, 0)
+    }
+    function devHover(url) {
+        const mouse = (dx) => () => { const p = devLinkPoint(url); client.devMouse(0, p.x + dx, p.y) }
+        devSteps.steps = [mouse(0), mouse(1)]
+        devSteps.start()
+    }
+    function devPin(url, done) {
+        const mouse = (what, dx) => () => { const p = devLinkPoint(url); client.devMouse(what, p.x + dx, p.y) }
         const away = input.mapToItem(null, 10, 10)
         devSteps.steps = [
             mouse(0, 0), mouse(0, 1), () => {}, mouse(8, 1), mouse(9, 1),

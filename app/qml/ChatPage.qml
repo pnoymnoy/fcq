@@ -89,6 +89,7 @@ Item {
 
     Connections {
         target: client
+        function onSelectedChanged() { preview.dismiss(true) }
         function onLoggingOut() {
             if (profileScreen.chatPage === page) profileScreen.forget()
             preview.hide()

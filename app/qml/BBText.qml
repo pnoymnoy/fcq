@@ -173,6 +173,7 @@ TextEdit {
     }
 
     onLinkHovered: (link) => host?.linkHover?.(link, te.mapToItem(null, hover.point.position), te)
+    Component.onDestruction: if (hoveredLink) host?.linkHover?.("", null, te)
     HoverHandler {
         id: hover
         cursorShape: te.hoveredLink.startsWith("eicon:") ? Qt.DragCopyCursor : te.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor
