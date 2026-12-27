@@ -110,6 +110,7 @@ pub struct Conversation {
     pub info: String,
     pub error: String,
     pub messages: Vec<Message>,
+    cleared: Vec<Message>,
     pub last_read: u64,
 }
 
@@ -1603,17 +1604,30 @@ impl State {
     }
 
     pub fn clear(&mut self, key: &Key) -> Vec<Effect> {
+        let mut both = None;
         if let Key::Channel(id) = key
             && let Some(i) = self.channel_index(id)
         {
             self.channels[i].ads.clear();
-            self.channels[i].both.clear();
+            both = Some(std::mem::take(&mut self.channels[i].both));
         }
         if let Some(c) = self.conversation_mut(key) {
-            c.messages.clear();
+            let messages = std::mem::take(&mut c.messages);
+            c.cleared.extend(both.unwrap_or(messages));
+            c.cleared.drain(..c.cleared.len().saturating_sub(MAX_MESSAGES));
         }
         self.fx.push(Effect::Changed(Change::Messages(key.clone())));
         self.take()
+    }
+
+    pub fn report_messages(&self, key: &Key) -> Vec<&Message> {
+        let Some(conv) = self.conversation(key) else { return Vec::new() };
+        let shown = match key {
+            Key::Channel(id) => self.channel_index(id).map_or(&conv.messages, |i| &self.channels[i].both),
+            _ => &conv.messages,
+        };
+        let extra = (conv.cleared.len() + shown.len()).saturating_sub(MAX_MESSAGES);
+        conv.cleared.iter().chain(shown).skip(extra).collect()
     }
 
     pub fn info(&mut self, key: &Key, text: &str) -> Vec<Effect> {
@@ -1860,11 +1874,11 @@ impl State {
             Key::Channel(id) => match self.channel_index(id) {
                 Some(i) => {
                     let ch = &mut self.channels[i];
-                    vec![&mut ch.conv.messages, &mut ch.ads, &mut ch.both]
+                    vec![&mut ch.conv.cleared, &mut ch.conv.messages, &mut ch.ads, &mut ch.both]
                 }
                 None => Vec::new(),
             },
-            _ => self.conversation_mut(key).map_or_else(Vec::new, |c| vec![&mut c.messages]),
+            _ => self.conversation_mut(key).map_or_else(Vec::new, |c| vec![&mut c.cleared, &mut c.messages]),
         }
     }
 
@@ -2564,6 +2578,41 @@ mod tests {
         s.close(&bob);
         assert_eq!(logged(&s.posted(&first)), [("bob".into(), "first".into())]);
         assert!(s.private_index("bob").is_none(), "the closed tab stays closed");
+    }
+
+    #[test]
+    fn a_report_includes_cleared_messages() {
+        let mut s = connected_state();
+        s.apply(parse(r#"NLN {"identity":"Bob","gender":"Male","status":"online"}"#), 0);
+        s.open_private("Bob");
+        let (front, bob) = (Key::Channel("frontpage".into()), Key::Private("bob".into()));
+        let reported = |s: &State, key: &Key| s.report_messages(key).iter().map(|m| m.text.to_string()).collect::<Vec<_>>();
+        let say = |s: &mut State, key: &Key, text: &str| {
+            let m = s.msg(kind::MESSAGE, "Bob", text, 1);
+            s.add_to(key, m);
+        };
+        for key in [&front, &bob] {
+            for text in ["one", "two"] {
+                say(&mut s, key, text);
+                s.clear(key);
+            }
+            say(&mut s, key, "three");
+            assert_eq!(s.messages(key).len(), 1);
+            assert!(reported(&s, key).ends_with(&["one".into(), "two".into(), "three".into()]));
+            for n in 0..MAX_MESSAGES {
+                say(&mut s, key, &format!("n{n}"));
+                if n == 200 {
+                    s.clear(key);
+                }
+            }
+            assert_eq!(reported(&s, key), (0..MAX_MESSAGES).map(|n| format!("n{n}")).collect::<Vec<_>>());
+        }
+
+        let sent = s.send(&bob, "refused", false, 1_000_000).unwrap().into_iter().find_map(|e| if let Effect::Send(c) = e { Some(c) } else { None }).unwrap();
+        s.clear(&bob);
+        assert!(reported(&s, &bob).contains(&"refused".to_string()));
+        s.unsent(&sent, 1_000);
+        assert!(!reported(&s, &bob).contains(&"refused".to_string()), "it never went out");
     }
 
     #[test]

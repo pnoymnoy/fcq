@@ -194,6 +194,7 @@ Item {
                 ToolButton { visible: view.kind === "private"; text: qsTr("Channels"); icon.source: Desktop.ownIcon("hashtag", String(palette.buttonText)); onClicked: view.host.showSharedChannels(view.info.name) }
                 IconButton { display: AbstractButton.TextBesideIcon; visible: view.kind !== "console"; text: qsTr("Settings…"); icon.name: "configure"; onClicked: view.host.showConversationSettings(view.key, view.info.name ?? "") }
                 IconButton { display: AbstractButton.TextBesideIcon; text: qsTr("Logs"); icon.name: "view-history"; onClicked: view.host.logsRequested(view.info.logKey) }
+                IconButton { objectName: "reportChannel"; visible: view.kind === "channel"; text: qsTr("Report…"); icon.name: "dialog-warning"; onClicked: view.host.reportUser("", view.key) }
                 IconButton {
                     display: AbstractButton.TextBesideIcon
                     visible: view.narrow

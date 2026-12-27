@@ -449,6 +449,14 @@ Item {
         else if (name === "adlog") adLog.openFor("Bestie")
         else if (name === "report") reportDialog.openFor(client.selected, "Bestie")
         else if (name === "reportnone") { reportDialog.openFor("", ""); console.log("DEVREPORT none", reportDialog.get().notice.html.includes("500 lines")) }
+        else if (name === "reportchannel") {
+            client.send(client.selected, "/clear", false)
+            devFind(conversationView, "reportChannel").clicked()
+            const d = reportDialog.get()
+            console.log("DEVREPORT", d.opened || d.visible, d.title, "|", devFind(d.contentItem, "reporting").text)
+            devFind(d.contentItem, "reportText").text = "test"
+            d.accept()
+        }
         else if (name === "message") { messagePrompt.open(); console.log("DEVMESSAGEOK", messagePrompt.get().standardButton(Dialog.Ok).enabled) }
         else plain[name]?.open()
     }

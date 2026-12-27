@@ -56,13 +56,17 @@ AppDialog {
         BBText { Layout.fillWidth: true; html: dlg.notice.html; overlays: dlg.notice.overlays; host: dlg.host }
         Label {
             text: dlg.key === "" ? (dlg.target ? qsTr("Reporting: %1").arg(dlg.target) : qsTr("Reporting: no one in particular"))
-                : dlg.target ? qsTr("Reporting: %1 in this conversation").arg(dlg.target) : qsTr("Reporting: no one in particular in this conversation")
+                : dlg.target ? qsTr("Reporting: %1 in this conversation").arg(dlg.target) : qsTr("Reporting: no one in particular in %1").arg(dlg.client.conversationInfo(dlg.key).name ?? "")
+            objectName: "reporting"
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
             font.bold: true
         }
         ScrollArea {
             Layout.fillWidth: true
             Layout.preferredHeight: 120
-            TextArea { id: body; wrapMode: TextEdit.Wrap; placeholderText: qsTr("Please describe the incident.") }
+            TextArea { id: body; objectName: "reportText"; wrapMode: TextEdit.Wrap; placeholderText: qsTr("Please describe the incident.") }
         }
         Label { visible: dlg.error !== ""; text: dlg.error; textFormat: Text.PlainText; color: Colors.negative; wrapMode: Text.Wrap; Layout.fillWidth: true }
 

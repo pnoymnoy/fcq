@@ -336,11 +336,8 @@ impl qobject::ChatClient {
         } else {
             let key = fcq_core::state::Key::parse(&key_s);
             let Some(conv) = state.conversation(&key) else { return };
-            let msgs: Vec<&fcq_core::state::Message> = match &key {
-                fcq_core::state::Key::Channel(id) => state.channel_index(id).map(|i| state.channels[i].both.iter().collect()).unwrap_or_default(),
-                _ => conv.messages.iter().collect(),
-            };
-            let log = msgs[msgs.len().saturating_sub(500)..]
+            let log = state
+                .report_messages(&key)
                 .iter()
                 .map(|m| {
                     let t = profile::local_datetime(m.time as i64);

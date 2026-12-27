@@ -195,6 +195,10 @@ run 8000 --dev-at 1000 --dev-open dialog:message
 expect "the message prompt's OK waits for a valid name" "DEVMESSAGEOK false"
 run 8000 --dev-at 1000 --dev-open dialog:reportnone
 expect "a report without a conversation says no log is attached" "DEVREPORT none false"
+run 9000 --dev-at 1000 --dev-open "chan:frontpage|dialog:reportchannel"
+grep '^report: ' "$dir/mock.log" >> "$dir/out"
+expect "a channel's Report button alerts the moderators about no one in particular" "DEVREPORT true Alert the moderators | Reporting: no one in particular in frontpage"
+expect_re "a report after /clear still has the log" 'report: [0-9]{3,} log bytes from Some\("Tester"\) about None'
 run 8000 --dev-at 1000 --dev-open settings:Previews
 expect "the Previews page lists its settings" "DEVSETTINGS Previews 3"
 refute "and they load without QML errors" "SettingsDialog.qml"
