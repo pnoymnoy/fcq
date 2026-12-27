@@ -25,6 +25,13 @@ struct Registry {
 
 impl Proxy {
     pub async fn start(http: reqwest::Client) -> std::io::Result<Proxy> {
+        // Delete old cache files that may have been left by crash
+        #[cfg(windows)]
+        for e in std::fs::read_dir(std::env::temp_dir()).into_iter().flatten().flatten() {
+            if e.file_name().to_string_lossy().starts_with("ffcache") {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let proxy = Proxy { port: listener.local_addr()?.port(), registry: Default::default() };
         let served = proxy.clone();
