@@ -462,7 +462,8 @@ pub struct Inline {
 }
 
 pub const STATIC: &str = "https://static.f-list.net/images/";
-const PLACEHOLDER: &str = "qrc:/qt/qml/fcq/images/spacer.png";
+/// Eicon placeholder
+const PLACEHOLDER: &str = "<span style=\"font-family:'FCQ Square';font-size:50px;font-weight:400;font-style:normal;text-decoration:none;vertical-align:baseline\">\u{faff}</span>";
 
 /// Room above a `<sup>`: Qt raises superscript without making the line taller, so it ran into the
 /// line above. U+FEFF in a larger font makes the line taller (dropped when text is copied).
@@ -545,9 +546,9 @@ pub fn escape(text: &str) -> String {
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&#39;"),
             '\r' => {}
-            // Images are U+FFFC in Qt's text, paired with overlays by order (BBText): a typed one
-            // would take an eicon's place.
-            '\u{fffc}' => out.push('\u{fffd}'),
+            // Placeholders are paired with overlays by order (BBText): a typed one would take an
+            // eicon's place.
+            '\u{faff}' | '\u{fffc}' => out.push('\u{fffd}'),
             _ => out.push(c),
         }
     }
@@ -574,6 +575,7 @@ struct Renderer<'a> {
     collapses: usize,
     pos: usize,
     blanks: usize,
+    after_image: bool,
     word: usize,
     work: usize,
     extras: usize,
@@ -605,6 +607,11 @@ impl Renderer<'_> {
     }
 
     fn visible(&mut self, text: &str, src: Span) {
+        // Qt makes an empty line as tall as the character before it.
+        if std::mem::take(&mut self.after_image) && text.starts_with('\n') {
+            self.out.html.push('\u{feff}');
+            self.pos += 1;
+        }
         // Qt hangs on a very long run of blanks.
         let fits = |c: &char| {
             self.blanks = if c.is_whitespace() && *c != '\n' { self.blanks + 1 } else { 0 };
@@ -656,7 +663,8 @@ impl Renderer<'_> {
     }
 
     fn img(&mut self, overlay: String, at: Span) {
-        self.out.html.push_str(&format!("<img src=\"{PLACEHOLDER}\" width=\"50\" height=\"50\" style=\"vertical-align:top\">"));
+        self.out.html.push_str(PLACEHOLDER);
+        self.after_image = true;
         let at = self.atom.unwrap_or(at);
         self.piece(Piece { doc: self.pos..self.pos + 1, src: at.start..at.end, atomic: true });
         self.pos += 1;
@@ -910,11 +918,11 @@ impl Renderer<'_> {
 }
 
 fn render(nodes: &[Node], set: Set, cx: &Context) -> Rendered {
-    Renderer { cx, set, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, word: 0, work: 0, extras: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.document(nodes)
+    Renderer { cx, set, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, after_image: false, word: 0, work: 0, extras: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.document(nodes)
 }
 
 pub fn blocks(nodes: &[Node], cx: &Context) -> Vec<Block> {
-    Renderer { cx, set: Set::Profile, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, word: 0, work: 0, extras: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.blocks(nodes)
+    Renderer { cx, set: Set::Profile, out: Rendered::default(), spoilers: 0, collapses: 0, pos: 0, blanks: 0, after_image: false, word: 0, work: 0, extras: 0, atom: None, wraps: Vec::new(), open: Vec::new() }.blocks(nodes)
 }
 
 pub fn chat(text: &str, cx: &Context) -> Rendered {
@@ -1308,8 +1316,17 @@ mod tests {
 
     #[test]
     fn typed_object_characters_dont_pair_with_eicons() {
-        let r = chat("\u{fffc}[eicon]heart[/eicon]", &Context::default());
-        assert_eq!((r.html.matches('\u{fffc}').count(), r.overlays.len()), (0, 1), "{}", r.html);
+        let r = chat("\u{fffc}\u{faff}[eicon]heart[/eicon]", &Context::default());
+        assert_eq!((r.html.matches(['\u{fffc}', '\u{faff}']).count(), r.overlays.len()), (1, 1), "{}", r.html);
+    }
+
+    #[test]
+    fn empty_lines_after_eicons_stay_low() {
+        let text = "[b][eicon]a[/eicon][/b]\n\nx [eicon]b[/eicon] y\n";
+        let nodes = parse(text, Set::Chat, &|_| false, 0);
+        let r = render(&nodes, Set::Chat, &Context { pieces: true, ..Context::default() });
+        assert!(r.html.contains("</b>\u{feff}\n\nx ") && r.html.matches('\u{feff}').count() == 1, "{}", r.html);
+        assert_eq!(source(text, &nodes, &r.pieces, false, 4, 7), "x [eicon]b[/eicon]");
     }
 
     #[test]

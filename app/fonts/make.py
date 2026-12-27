@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """FCQ's helper fonts for inputformat.cpp (rerun to rewrite them). FCQ Blank: one zero-width empty
 glyph for all of Unicode, barely a line tall, so hidden tags take no room. FCQ Square: one-em empty
-squares, 60% above the baseline so text centers on a 50 px eicon; ASCII and Latin-1 only, as eicon
-names are."""
+squares, 60% above the baseline so text centers on a 50 px eicon; ASCII and Latin-1, and U+FAFF, 
+bbcode.rs's placeholder. 800 units make 50 px exact."""
 from pathlib import Path
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
 
-UPM = 1000
-CHARS = [c for c in range(0x20, 0x7F)] + [c for c in range(0xA0, 0x100)]
+UPM = 800
+CHARS = [c for c in range(0x20, 0x7F)] + [c for c in range(0xA0, 0x100)] + [0xFAFF]
 
 
 def build(family, advance, ascent, descent, path, everything=False):

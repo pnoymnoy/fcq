@@ -597,4 +597,5 @@ QString InputFormat::linkAt(int position) const
 void fcq_register_input_format()
 {
     qmlRegisterType<InputFormat>("fcq.native", 1, 0, "InputFormat");
+    helperFont("fcq-square.ttf"); // for bbcode.rs's placeholders
 }

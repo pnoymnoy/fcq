@@ -117,7 +117,7 @@ QtObject {
         try {
             const t = item.textItem, end = to < 0 ? t.length : to
             return asSource && t.hasSource ? t.sourceOf(from, end)
-                : t.getText(from, end).replace(/[\uFFFC\uFEFF]/g, "").replace(/[\u2028\u2029]/g, "\n")
+                : t.getText(from, end).replace(/[\uFAFF\uFFFC\uFEFF]/g, "").replace(/[\u2028\u2029]/g, "\n")
         } finally {
             made?.destroy()
         }

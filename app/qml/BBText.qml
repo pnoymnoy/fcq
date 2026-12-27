@@ -3,7 +3,7 @@ import QtQuick.Controls
 import fcq
 import fcq.native
 
-// `overlays` has one entry per <img>: the image drawn over its placeholder.
+// `overlays` has one entry per placeholder: the image drawn over it.
 TextEdit {
     id: te
     Binding on font.pointSize { when: Colors.customPt > 0; value: Colors.customPt }
@@ -46,7 +46,7 @@ TextEdit {
     selectionColor: palette.highlight
     selectedTextColor: palette.highlightedText
 
-    // Images are U+FFFC in the document, in the same order as `overlays`.
+    // Placeholders are U+FAFF in the document, in the same order as `overlays`.
     function relayout() {
         // Gone meanwhile (a copy's line for a message out of view): nothing to lay out.
         if (!current) return
@@ -55,7 +55,7 @@ TextEdit {
         if (images.length) {
             const plain = getText(0, length)
             let k = 0
-            for (let p = plain.indexOf("\uFFFC", prefixLength); p >= 0 && k < images.length; p = plain.indexOf("\uFFFC", p + 1), ++k) {
+            for (let p = plain.indexOf("\uFAFF", prefixLength); p >= 0 && k < images.length; p = plain.indexOf("\uFAFF", p + 1), ++k) {
                 const r = positionToRectangle(p)
                 out.push({ x: r.x, y: r.y, src: images[k] })
             }
@@ -67,7 +67,7 @@ TextEdit {
     onContentHeightChanged: Qt.callLater(relayout)
     onWidthChanged: Qt.callLater(relayout)
 
-    function shownSelection() { return selectedText.replace(/[\uFFFC\uFEFF]/g, "").replace(/[\u2028\u2029]/g, "\n") }
+    function shownSelection() { return selectedText.replace(/[\uFAFF\uFFFC\uFEFF]/g, "").replace(/[\u2028\u2029]/g, "\n") }
     function sourceOf(a, b) {
         const p = prefixLength
         const head = a < p ? getText(a, Math.min(b, p)) : ""
