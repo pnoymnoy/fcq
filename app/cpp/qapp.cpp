@@ -671,10 +671,29 @@ int fcq_tool_tip_delay()
     return int(QGuiApplication::styleHints()->toolTipWakeUpDelay().count());
 }
 
-bool fcq_windows_exposed()
+// Qt reopens a popup window at every expose if it was opened while its parent wasn't exposed.
+class OpenOnceExposed : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject* window, QEvent* event) override
+    {
+        if (event->type() == QEvent::Expose && static_cast<QWindow*>(window)->isExposed()) {
+            window->removeEventFilter(this);
+            deleteLater();
+            parent()->setProperty("visible", true);
+        }
+        return false;
+    }
+};
+
+void fcq_open_window(QObject* popup)
 {
-    const auto windows = QGuiApplication::topLevelWindows();
-    return std::all_of(windows.begin(), windows.end(), [](QWindow* w) { return !w->isVisible() || w->isExposed(); });
+    const auto item = popup->property("parent").value<QQuickItem*>();
+    QWindow* window = item ? item->window() : nullptr;
+    if (window && window->isVisible() && !window->isExposed())
+        window->installEventFilter(new OpenOnceExposed(popup));
+    else
+        popup->setProperty("visible", true);
 }
 
 bool fcq_has_theme_icon(rust::Str name)

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import fcq
 
 Dialog {
     id: appDialog
@@ -24,6 +25,7 @@ Dialog {
                        h + topPadding + bottomPadding + (implicitHeaderHeight > 0 ? implicitHeaderHeight + spacing : 0) + (implicitFooterHeight > 0 ? implicitFooterHeight + spacing : 0))
     }
     popupType: separate ? Popup.Window : Popup.Item
+    function open() { if (separate) Desktop.openWindow(appDialog); else visible = true }
     modal: !separate
     closePolicy: separate ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     focus: true

@@ -19,7 +19,7 @@ bool fcq_tint_icon(rust::Str name);
 bool fcq_spell_supported();
 // QML gets QStyleHints' delay as a std::chrono value it can't read.
 int fcq_tool_tip_delay();
-bool fcq_windows_exposed();
+void fcq_open_window(QObject* popup);
 
 std::int64_t fcq_ms_since_wheel();
 

@@ -34,8 +34,8 @@ pub mod ffi {
         #[cxx_name = "fcq_tool_tip_delay"]
         fn tool_tip_delay() -> i32;
 
-        #[cxx_name = "fcq_windows_exposed"]
-        fn windows_exposed() -> bool;
+        #[cxx_name = "fcq_open_window"]
+        unsafe fn open_window(popup: *mut QObject);
 
         #[cxx_name = "fcq_ms_since_wheel"]
         fn ms_since_wheel() -> i64;
@@ -150,9 +150,8 @@ pub mod ffi {
         fn spell_supported(self: &Self) -> bool;
         #[qinvokable]
         fn tool_tip_delay(self: &Self) -> i32;
-        /// A dialog window opened before then keeps reopening (Main.qml).
         #[qinvokable]
-        fn windows_exposed(self: &Self) -> bool;
+        unsafe fn open_window(self: &Self, popup: *mut QObject);
         #[qinvokable]
         fn roles(self: &Self, list: &QString) -> QStringList;
         #[qinvokable]
@@ -402,8 +401,9 @@ impl ffi::Desktop {
         ffi::tool_tip_delay()
     }
 
-    fn windows_exposed(&self) -> bool {
-        ffi::windows_exposed()
+    unsafe fn open_window(&self, popup: *mut cxx_qt::QObject) {
+        // SAFETY: a live QML dialog's (AppDialog, Prompt), on the GUI thread.
+        unsafe { ffi::open_window(popup) }
     }
 
     fn homepage(&self) -> cxx_qt_lib::QString {

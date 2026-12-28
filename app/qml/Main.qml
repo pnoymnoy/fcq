@@ -14,7 +14,7 @@ ApplicationWindow {
     height: 750
     readonly property var first: tabs.count > 0 ? tabs.itemAt(0)?.client ?? null : null
     Component.onCompleted: {
-        startWhenShown.start()
+        Qt.callLater(startBringOver)
         const c = first
         if (!c) return
         const kept = c.dialogSize("main").split(",").map(Number)
@@ -55,15 +55,6 @@ ApplicationWindow {
     Binding on font.pointSize { when: win.customPt > 0; value: win.customPt }
 
     property bool bringing: Desktop.bringStart() !== ""
-    // Once the window is on screen: a dialog window opened earlier reopened at every redraw after
-    // it closed. Qt 6.12's openPopup waits for the window to be exposed, and its waiting stays on
-    // (release() where reset() was meant), opening the dialog again at each expose.
-    Timer {
-        id: startWhenShown
-        interval: 20
-        repeat: true
-        onTriggered: if (Desktop.windowsExposed()) { stop(); win.startBringOver() }
-    }
     function startBringOver() {
         if (Desktop.storeProblem() !== "") problemPrompt.open()
         const kind = Desktop.bringStart()
