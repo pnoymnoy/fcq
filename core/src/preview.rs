@@ -98,7 +98,8 @@ pub(crate) fn client_within(connect: std::time::Duration, read: std::time::Durat
         if attempt.previous().len() < 5 && previewable(attempt.url().as_str()) { attempt.follow() } else { attempt.stop() }
     });
     let local_ok = dev_env!("FCQ_PREVIEW_LOCAL").is_some();
-    let proxies = ["http://example.com/", "https://example.com/"].iter().filter_map(|d| crate::net::system_proxy(d)?.uri().host().map(|h| h.trim_matches(['[', ']']).to_lowercase())).collect();
+    let system = ["http://example.com/", "https://example.com/"].iter().filter_map(|d| crate::net::system_proxy(d)?.uri().host().map(|h| h.trim_matches(['[', ']']).to_string()));
+    let proxies = system.chain(crate::net::manual().map(|m| m.host)).map(|h| h.to_lowercase()).collect();
     // reqwest's own Referer after a redirect is the whole previous address.
     crate::net::builder().connect_timeout(connect).read_timeout(read).redirect(policy).referer(false).dns_resolver(PublicOnly { local_ok, proxies }).build().unwrap_or_default()
 }

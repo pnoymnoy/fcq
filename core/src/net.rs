@@ -64,16 +64,7 @@ pub fn init(mode: &str, address: &str) {
     };
     let _ = MODE.set(match mode {
         "none" => Mode::Direct,
-        "manual" => {
-            let mut m = manual();
-            // Resolve the proxy's own name once, here: the previews' resolver refuses local
-            // addresses ("localhost:1080", ssh -D, Tor).
-            use std::net::ToSocketAddrs;
-            if let Some(a) = (m.host.as_str(), m.port).to_socket_addrs().ok().and_then(|mut a| a.next()) {
-                m.host = a.ip().to_string();
-            }
-            Mode::Manual(m)
-        }
+        "manual" => Mode::Manual(manual()),
         _ => Mode::System,
     });
     #[cfg(windows)]
@@ -314,7 +305,7 @@ mod tests {
             let n = s.read(&mut buf).await.unwrap();
             buf[..n].to_vec()
         });
-        let m = Manual { host: "127.0.0.1".into(), port, user: "me".into(), password: "p@ss:w".into() };
+        let m = Manual { host: "localhost".into(), port, user: "me".into(), password: "p@ss:w".into() };
         let _ = via(m.url()).build().unwrap().get("http://127.0.0.1:9/").send().await;
         assert_eq!(seen.await.unwrap(), b"\x01\x02me\x06p@ss:w");
     }
