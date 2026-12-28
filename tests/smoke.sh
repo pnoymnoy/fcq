@@ -252,6 +252,10 @@ expect "and stays unticked once unticked" "DEVREMEMBER false"
 run 6000 --dev-at 1000 --dev-open newtab
 expect "the + tab adds a tab and shows it" "DEVNEWTAB 2 1"
 
+FCQ_MOCK_DROP=1 run 8000 --dev-at 1000 --dev-open "charnow|none|none|none|charnow"
+expect "a new login is connected" "DEVCHARNOW Tester connected"
+expect "a dropped connection shows as reconnecting at once" "DEVCHARNOW Tester reconnecting"
+
 run 16000 --dev-at 1500 --dev-open "disconnect|charlist|key:65:0|charlist|key:16777220:0|charnow|disconnect|charlist|chartaken:Tester|charlist"
 expect "character select lists the account's characters, the last one used first and chosen" "DEVCHARS Tester,Alt Character at 0 focus true"
 expect "typing jumps to a name" "DEVCHARS Tester,Alt Character at 1"

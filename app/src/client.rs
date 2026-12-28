@@ -70,7 +70,7 @@ pub mod qobject {
         #[qinvokable]
         fn disconnect(self: Pin<&mut Self>);
         #[qinvokable]
-        fn reconnect(self: &Self);
+        fn reconnect(self: Pin<&mut Self>);
 
         #[qinvokable]
         unsafe fn bind(self: Pin<&mut Self>, conversations: *mut RowModel, channels: *mut RowModel, friends: *mut RowModel);
@@ -1161,8 +1161,8 @@ impl qobject::ChatClient {
             Event::BadFrame(e) => return eprintln!("bad frame: {e}"),
             Event::Closed { reconnecting, reason } => {
                 let fx = state.disconnected();
+                self.as_mut().set_phase(qs(if reconnecting { "reconnecting" } else { "closed" }));
                 if !reconnecting {
-                    self.as_mut().set_phase(qs("closed"));
                     self.as_mut().set_error(qs(reason.as_deref().unwrap_or_default()));
                 }
                 fx
@@ -1351,8 +1351,9 @@ impl qobject::ChatClient {
         self.sync_globals();
     }
 
-    fn reconnect(&self) {
+    fn reconnect(self: Pin<&mut Self>) {
         self.send_cmd(Command::Reconnect);
+        self.set_phase(qs("reconnecting"));
     }
 
     fn send_cmd(&self, c: Command) {

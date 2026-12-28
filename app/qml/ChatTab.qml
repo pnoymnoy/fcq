@@ -51,7 +51,7 @@ Item {
         objectName: "logs"
         client: tab.client
         title: view.item ? view.item.title : qsTr("Logs")
-        sourceComponent: LogViewer { client: tab.client; previews: chatPage; chat: chatClient.phase === "connected" ? chatPage : null; onCloseRequested: logs.close() }
+        sourceComponent: LogViewer { client: tab.client; previews: chatPage; chat: chatClient.character ? chatPage : null; onCloseRequested: logs.close() }
     }
     Lazy { id: settings; host: tab; component: Component { SettingsDialog { client: tab.client; onRestartSuggested: tab.restartSuggested(); onRestartRequested: tab.restartRequested() } } }
     function openSettings() { settings.open() }

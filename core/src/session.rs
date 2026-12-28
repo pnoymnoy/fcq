@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
-use tokio::time::{Instant, sleep, sleep_until};
+use tokio::time::{Instant, sleep_until};
 use reqwest_websocket::{CloseCode, Message};
 
 pub const HOST: &str = "wss://chat.f-list.net/chat2";
@@ -72,11 +72,12 @@ pub async fn run(
     let delay = |failures: usize| timing.backoff[failures.min(timing.backoff.len() - 1)];
     let mut failures = 0usize;
     let mut down_since: Option<Instant> = None;
+    let mut ended = Instant::now();
     let (mut reconnect, mut was_online) = (false, false);
     let mut posts = VecDeque::new();
     loop {
         if reconnect {
-            let wait = sleep(delay(failures));
+            let wait = sleep_until(ended + delay(failures));
             tokio::pin!(wait);
             loop {
                 tokio::select! {
@@ -104,9 +105,9 @@ pub async fn run(
                 failures = if was_connected { 0 } else { failures + 1 };
                 reconnect = true;
                 was_online |= was_connected;
-                let now = Instant::now();
-                let since = if was_connected { *down_since.insert(now) } else { *down_since.get_or_insert(now) };
-                if now + delay(failures) <= since + timing.give_up {
+                ended = Instant::now();
+                let since = if was_connected { *down_since.insert(ended) } else { *down_since.get_or_insert(ended) };
+                if ended + delay(failures) <= since + timing.give_up {
                     let _ = events.send(Event::Closed { reconnecting: true, reason: Some(reason) });
                     continue;
                 }
@@ -432,6 +433,19 @@ mod tests {
         assert!(began.elapsed() < Duration::from_secs(6), "stopped after {:?}", began.elapsed());
         cmds.send(Command::Reconnect).unwrap();
         assert_eq!(next_matching(&mut ev, |e| matches!(e, Event::Connecting { .. })).await, Event::Connecting { reconnect: true });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn reconnect_waits_from_the_last_attempt() {
+        for (idle, wait) in [(0, 10), (4, 6), (3600, 0)] {
+            let (cmds, mut ev) = start(account().await, "ws://127.0.0.1:9".into(), Timing { give_up: Duration::ZERO, ..Timing::default() });
+            while !matches!(ev.recv().await.unwrap(), Event::Stopped { .. }) {}
+            sleep_until(Instant::now() + Duration::from_secs(idle)).await;
+            let clicked = Instant::now();
+            cmds.send(Command::Reconnect).unwrap();
+            assert_eq!(ev.recv().await.unwrap(), Event::Connecting { reconnect: true });
+            assert_eq!(clicked.elapsed().as_secs_f64().round() as u64, wait, "after {idle} s");
+        }
     }
 
     #[tokio::test]

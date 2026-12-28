@@ -12,6 +12,7 @@
 //! e.g. `FCQ_MOCK_LOAD=no-eicons,no-status`: `no-eicons`, `no-status`, `no-chat` (no new messages
 //! or ads once buffers are full), `no-joins`. `heavy` adds [`load::ROOMS`] joined channels and
 //! [`load::PMS`] PMs per connection, and offers `Bench A`, `Bench B`, `Bench C`.
+//! `FCQ_MOCK_DROP=1` cuts every connection after two seconds.
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -641,6 +642,9 @@ async fn session(ws: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>) 
             }
             _ = tick.tick() => {
                 n += 1;
+                if n == 2 && std::env::var_os("FCQ_MOCK_DROP").is_some() {
+                    return;
+                }
                 if busy {
                     if !load::off("status") {
                         send!(load::status(&mut rng));
