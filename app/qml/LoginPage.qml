@@ -9,16 +9,25 @@ Item {
     signal settingsRequested()
     property bool held: false
     property bool auto: false
+    readonly property bool waiting: auto && !keyringSlow.passed
     Connections {
         target: client
         function onPhaseChanged() { if (client.phase === "login") auto = false }
         // The keyring answers later (it may ask to be unlocked first).
         function onSavedPasswordLoaded(name, saved) {
             if (name !== account.text) return
-            if (!password.text) password.text = saved
-            if (auto && saved && client.phase === "login") client.login(name, saved, true)
+            if (password.text) auto = false
+            else password.text = saved
+            if (auto && automatic.checked && saved && client.phase === "login") client.login(name, saved, true)
             else auto = false
         }
+    }
+    Timer {
+        id: keyringSlow
+        property bool passed: false
+        running: auto && client.phase === "login"
+        interval: 1000
+        onTriggered: passed = true
     }
     function start() {
         if (!account.text) return
@@ -27,9 +36,9 @@ Item {
     }
     Component.onCompleted: if (!held) start()
     onHeldChanged: if (!held) start()
-    BusyIndicator { anchors.centerIn: parent; running: visible; visible: parent.auto }
+    BusyIndicator { anchors.centerIn: parent; running: visible; visible: parent.waiting }
     ColumnLayout {
-        visible: !parent.auto
+        visible: !parent.waiting
         enabled: !parent.held
         anchors.centerIn: parent
         width: 320
@@ -40,6 +49,7 @@ Item {
             Layout.fillWidth: true
             placeholderText: qsTr("Account")
             text: client.account
+            onTextEdited: auto = false
             onEditingFinished: if (!password.text) client.loadSavedPassword(text)
         }
         TextField {
@@ -57,6 +67,7 @@ Item {
             onToggled: client.setRememberPassword(checked)
         }
         CheckBox {
+            id: automatic
             text: qsTr("Log in automatically")
             enabled: remember.checked
             checked: remember.checked && client.autoLogin()

@@ -791,29 +791,13 @@ impl qobject::ChatClient {
                 slot.clone()
             };
             let result = acct.characters().await;
-            let mut keyring_error = None;
-            if let (Ok(_), Some(remember)) = (&result, remember) {
-                let (n, p) = (name.to_lowercase(), password.clone());
-                keyring_error = tokio::task::spawn_blocking(move || {
-                    match keyring_entry(&n).and_then(|e| if remember { e.set_password(&p) } else { e.delete_credential() }) {
-                        Err(keyring_core::Error::NoEntry | keyring_core::Error::NoDefaultStore) if !remember => Ok(()),
-                        r => r,
-                    }
-                })
-                .await
-                .ok()
-                .and_then(Result::err);
-            }
+            let (user, remember) = (name.to_lowercase(), remember.filter(|_| result.is_ok()));
             let _ = thread.queue_guarded(move |mut obj| match result {
                 Ok((chars, default)) => {
                     {
                         let mut g = global();
                         g.account = name.clone();
                         save_global(&g);
-                    }
-                    if let Some(e) = keyring_error {
-                        let why = if matches!(e, keyring_core::Error::NoDefaultStore) { translate("Client", "no keyring service is running") } else { e.to_string() };
-                        obj.as_mut().set_error(qs(&args(&translate("Client", "Your password wasn't saved: %1"), &[&why])));
                     }
                     let mut r = obj.as_mut().rust_mut();
                     r.session += 1;
@@ -827,6 +811,17 @@ impl qobject::ChatClient {
                     obj.as_mut().set_error(qs(&e.to_string()));
                     obj.set_phase(qs("login"));
                 }
+            });
+            let Some(remember) = remember else { return };
+            std::thread::spawn(move || {
+                let why = match keyring_entry(&user).and_then(|e| if remember { e.set_password(&password) } else { e.delete_credential() }) {
+                    Ok(()) => return,
+                    Err(keyring_core::Error::NoEntry | keyring_core::Error::NoDefaultStore) if !remember => return,
+                    Err(keyring_core::Error::NoDefaultStore) => translate("Client", "no keyring service is running"),
+                    Err(e) => e.to_string(),
+                };
+                let text = args(&translate("Client", "Your password wasn't saved: %1"), &[&why]);
+                let _ = thread.queue_guarded(move |obj| if obj.state.is_some() { obj.with_state(|s| s.problem(&text, now())) } else { obj.set_error(qs(&text)) });
             });
         });
     }
@@ -870,11 +865,8 @@ impl qobject::ChatClient {
 
     fn load_saved_password(&self, account: &QString) {
         let (name, thread) = (account.to_string(), self.qt_thread());
-        rt().spawn(async move {
-            let n = name.trim().to_lowercase();
-            let password = tokio::task::spawn_blocking(move || keyring_entry(&n).and_then(|e| e.get_password()).unwrap_or_default())
-                .await
-                .unwrap_or_default();
+        std::thread::spawn(move || {
+            let password = keyring_entry(&name.trim().to_lowercase()).and_then(|e| e.get_password()).unwrap_or_default();
             let _ = thread.queue_guarded(move |obj| obj.saved_password_loaded(qs(&name), qs(&password)));
         });
     }
