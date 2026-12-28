@@ -154,7 +154,7 @@ async fn connect(
 ) -> Outcome {
     let lost = |reason: String, was_connected| Outcome::Lost { reason, was_connected };
     // Bounded: a half-open network would hold the attempt forever.
-    let ticket = match tokio::time::timeout(timing.connect_timeout, account.fresh_ticket()).await {
+    let ticket = match tokio::time::timeout(timing.connect_timeout, account.login_ticket()).await {
         Ok(Ok(t)) => t,
         Ok(Err(ApiError::Network(e))) => return lost(e, false),
         Ok(Err(ApiError::Api(e))) => return Outcome::Die(e),
@@ -165,11 +165,14 @@ async fn connect(
         Ok(Err(e)) => return lost(e, false),
         Err(_) => return lost("no answer from the chat server".into(), false),
     };
+    if commands.is_closed() {
+        return Outcome::Closed;
+    }
     let (mut tx, mut rx) = ws.split();
     let idn = Client::Idn {
         method: "ticket",
         account: account.name.clone(),
-        ticket,
+        ticket: ticket.to_string(),
         character: character.into(),
         cname: CNAME,
         cversion: CVERSION,
@@ -178,6 +181,7 @@ async fn connect(
         return lost(e.to_string(), false);
     }
 
+    let mut ticket = Some(ticket);
     let mut connected = false;
     // Wait for the login (own NLN): fserv answers anything but PIN before it with ERR 3 and closes.
     let mut held: Vec<Client> = Vec::new();
@@ -220,6 +224,7 @@ async fn connect(
                     }
                     Server::Nln { identity, .. } if !connected && identity.eq_ignore_ascii_case(character) => {
                         connected = true;
+                        drop(ticket.take());
                         let _ = events.send(Event::Server(msg));
                         let _ = events.send(Event::Connected { reconnect });
                         for c in std::mem::take(&mut held) {
@@ -427,6 +432,52 @@ mod tests {
         assert!(began.elapsed() < Duration::from_secs(6), "stopped after {:?}", began.elapsed());
         cmds.send(Command::Reconnect).unwrap();
         assert_eq!(next_matching(&mut ev, |e| matches!(e, Event::Connecting { .. })).await, Event::Connecting { reconnect: true });
+    }
+
+    #[tokio::test]
+    async fn logins_under_way_share_a_ticket() {
+        let (seen, mut tickets) = mpsc::unbounded_channel();
+        let together = Arc::new(tokio::sync::Barrier::new(3));
+        let host = chat_server(move |n, mut ws| {
+            let (seen, together) = (seen.clone(), together.clone());
+            async move {
+                let idn = recv(&mut ws).await;
+                seen.send(idn.split(r#""ticket":""#).nth(1).unwrap().split('"').next().unwrap().to_string()).unwrap();
+                if n < 3 {
+                    together.wait().await;
+                }
+                ws.send(Message::text(NLN)).await.unwrap();
+                let _ = ws.next().await;
+            }
+        })
+        .await;
+        let account = account().await;
+        let login = || start(account.clone(), host.clone(), Timing { ping_timeout: Duration::from_secs(5), ..fast() });
+        let mut tabs = [login(), login(), login()];
+        for (_, ev) in &mut tabs {
+            next_matching(ev, |e| matches!(e, Event::Connected { .. })).await;
+        }
+        let _later = login();
+        let mut all = Vec::new();
+        for _ in 0..4 {
+            all.push(tickets.recv().await.unwrap());
+        }
+        assert_eq!(all, ["t1", "t1", "t1", "t2"]);
+    }
+
+    #[tokio::test]
+    async fn a_logout_while_connecting_sends_no_login() {
+        let (seen, mut logins) = mpsc::unbounded_channel();
+        let host = chat_server(move |_, mut ws| {
+            let seen = seen.clone();
+            async move { seen.send(matches!(ws.next().await, Some(Ok(Message::Text(_))))).unwrap() }
+        })
+        .await;
+        let (cmds, mut ev) = start(account().await, host, fast());
+        cmds.send(Command::Close).unwrap();
+        drop(cmds);
+        next_matching(&mut ev, |e| *e == Event::Closed { reconnecting: false, reason: None }).await;
+        assert!(!logins.recv().await.unwrap());
     }
 
     #[tokio::test]

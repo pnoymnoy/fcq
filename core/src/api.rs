@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
 
@@ -41,7 +42,7 @@ pub struct Account {
     password: String,
     site: String,
     http: reqwest::Client,
-    ticket: Mutex<Option<String>>,
+    ticket: Mutex<Option<Arc<str>>>,
     next_slot: Mutex<tokio::time::Instant>,
     profile_calls: Mutex<VecDeque<tokio::time::Instant>>,
     ids: std::sync::Mutex<HashMap<String, u64>>,
@@ -78,9 +79,9 @@ impl Account {
         }
     }
 
-    pub fn create(http: reqwest::Client, name: &str, password: &str) -> std::sync::Arc<Account> {
+    pub fn create(http: reqwest::Client, name: &str, password: &str) -> Arc<Account> {
         let site = dev_env!("FCQ_SITE").unwrap_or_else(|| SITE.into());
-        std::sync::Arc::new(Account::new(http, &site, name, password))
+        Arc::new(Account::new(http, &site, name, password))
     }
 
     pub fn password_matches(&self, password: &str) -> bool {
@@ -92,7 +93,7 @@ impl Account {
             .ticket_request(&[("new_character_list", "true"), ("no_friends", "true"), ("no_bookmarks", "true")])
             .await?;
         let ticket = v["ticket"].as_str().ok_or_else(|| ApiError::Api("no ticket in response".into()))?;
-        *self.ticket.lock().await = Some(ticket.to_string());
+        *self.ticket.lock().await = Some(ticket.into());
         let chars = v["characters"].as_object().cloned().unwrap_or_default();
         *self.ids.lock().unwrap() = chars.iter().filter_map(|(n, id)| Some((n.to_lowercase(), id.as_u64()?))).collect();
         let default_character = chars.iter().find(|(_, id)| **id == v["default_character"]).map(|(n, _)| n.clone());
@@ -134,9 +135,14 @@ impl Account {
         v["ticket"].as_str().map(str::to_string).ok_or_else(|| ApiError::Api("no ticket in response".into()))
     }
 
-    pub async fn fresh_ticket(&self) -> Result<String, ApiError> {
+    pub async fn login_ticket(&self) -> Result<Arc<str>, ApiError> {
         let mut slot = self.ticket.lock().await;
-        let t = self.fetch_ticket().await?;
+        if let Some(t) = &*slot
+            && Arc::strong_count(t) > 1
+        {
+            return Ok(t.clone());
+        }
+        let t: Arc<str> = self.fetch_ticket().await?.into();
         *slot = Some(t.clone());
         Ok(t)
     }
@@ -144,10 +150,10 @@ impl Account {
     async fn current_ticket(&self) -> Result<String, ApiError> {
         let mut slot = self.ticket.lock().await;
         if let Some(t) = &*slot {
-            return Ok(t.clone());
+            return Ok(t.to_string());
         }
         let t = self.fetch_ticket().await?;
-        *slot = Some(t.clone());
+        *slot = Some(t.as_str().into());
         Ok(t)
     }
 
@@ -155,12 +161,12 @@ impl Account {
     async fn replace_ticket(&self, stale: &str) -> Result<String, ApiError> {
         let mut slot = self.ticket.lock().await;
         if let Some(t) = &*slot
-            && t != stale
+            && **t != *stale
         {
-            return Ok(t.clone());
+            return Ok(t.to_string());
         }
         let t = self.fetch_ticket().await?;
-        *slot = Some(t.clone());
+        *slot = Some(t.as_str().into());
         Ok(t)
     }
 
@@ -214,7 +220,6 @@ impl Account {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
     use crate::testutil::serve;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
