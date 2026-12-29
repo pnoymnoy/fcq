@@ -604,9 +604,12 @@ expect_re "a profile heading is focusable, named, and Enter toggles it" "PROFILE
 run 9000 --dev-at 1000 --dev-open profile:Bestie --dev-profile "image;where;where;where;where;where;viewer"
 expect "a gallery GIF loops (the mock's lasts 1.44 s)" "PROFILE viewer true true"
 
-SETTINGS="{\"notifications\": false, \"play_sound\": false, $bigtext}" run 9000 --dev-at 1000 --dev-open profile:Bestie --dev-profile "where;where;where;key:16777233;where;key:16777232;where"
+SETTINGS="{\"notifications\": false, \"play_sound\": false, $bigtext}" run 12000 --dev-at 1000 --dev-open profile:Bestie --dev-profile "where;where;where;where;where;key:16777233;where;key:16777232;where"
 expect_re "End scrolls the profile to its end" "PROFILE Bestie tab 0 y ([1-9][0-9]*) x 0 of \\1\\b"
 expect_re "Home scrolls the profile back" "PROFILE Bestie tab 0 y 0 x 0 of [1-9]"
+
+wrap="env FCQ_STATIC=http://127.0.0.1:8722/hang/" run 4000 --dev-at 1000 --dev-open profile:Bestie
+verdict "quitting while images load ends cleanly" $((rc == 0)) "status $rc"
 
 SETTINGS=$over run 12000 --dev-open restart
 expect "restart offered" "DEVRESTART offered inline"

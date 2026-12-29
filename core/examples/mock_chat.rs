@@ -173,6 +173,9 @@ async fn http() {
         let (mut sock, _) = listener.accept().await.unwrap();
         tokio::spawn(async move {
             let (method, path, form, referer, range) = read_request(&mut sock).await;
+            if method.is_empty() {
+                return;
+            }
             let path = path.as_str();
             let agent = referer.split_once("ua=").map_or("", |(_, a)| a);
             if !path.starts_with("/media/") {
@@ -332,7 +335,7 @@ async fn read_request(sock: &mut tokio::net::TcpStream) -> (String, String, std:
     let mut buf = Vec::new();
     let mut chunk = [0u8; 8192];
     let head_end = loop {
-        let Ok(n) = sock.read(&mut chunk).await else { return ("GET".into(), "/".into(), Default::default(), String::new(), String::new()) };
+        let n = sock.read(&mut chunk).await.unwrap_or(0);
         if n == 0 {
             break buf.len();
         }

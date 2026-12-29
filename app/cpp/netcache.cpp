@@ -159,6 +159,8 @@ public:
         cache->setMaximumCacheSize(s_max);
         setCache(cache);
     }
+    // Qt's destructor would delete a BufferedReply's inner reply a second time without deleting the wrapper.
+    ~CachingNam() override { qDeleteAll(findChildren<QNetworkReply*>(Qt::FindDirectChildrenOnly)); }
 
 protected:
     // A redirect is followed only to F-List's hosts (none from the preview proxy). Qt follows
