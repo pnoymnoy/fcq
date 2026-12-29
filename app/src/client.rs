@@ -350,7 +350,7 @@ use fcq_core::session::{self, Command, Event, Timing};
 use fcq_core::settings::{self, CharacterData, Global, Settings, Shared};
 use fcq_core::slash::{self, Action};
 use fcq_core::state::{Change, Effect, Key, State};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -525,17 +525,6 @@ fn guarded<T>(what: &str, fallback: T, f: impl FnOnce() -> T) -> T {
         eprintln!("{}: recovered from an internal error while handling {what}; please report the message above", fcq_core::branding::DISPLAY_NAME);
         fallback
     })
-}
-
-fn first_sight(recent: &mut Vec<String>, item: &str) -> bool {
-    if recent.iter().any(|r| r == item) {
-        return false;
-    }
-    if recent.len() == 2 {
-        recent.remove(0);
-    }
-    recent.push(item.to_string());
-    true
 }
 
 pub(crate) trait Locked<T> {
@@ -1254,8 +1243,10 @@ impl qobject::ChatClient {
                 Effect::Notify { key, title, body, avatar, sound } => {
                     // A note reaches every character logged in on the account. Store note
                     // ids so we don't notify for each character.
-                    static RECENT_NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
-                    if sound == fcq_core::state::Sound::NewNote && !first_sight(&mut RECENT_NOTES.locked(), &body) {
+                    static NOTES: Mutex<BTreeSet<i64>> = Mutex::new(BTreeSet::new());
+                    if let fcq_core::state::Sound::NewNote(id) = sound
+                        && !NOTES.locked().insert(id)
+                    {
                         continue;
                     }
                     let s = &self.state.as_ref().unwrap().settings;
@@ -2406,20 +2397,11 @@ fn channel_rows(state: &State, filter: &str, rooms: bool) -> Vec<Row> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Plan, channel_rows, first_sight, friend_rows, gender_color, member_rows, plan};
+    use super::{Plan, channel_rows, friend_rows, gender_color, member_rows, plan};
     use cxx_qt_lib::QString;
     use fcq_core::proto::Server;
     use fcq_core::settings::CharacterData;
     use fcq_core::state::{Key, State};
-
-    #[test]
-    fn a_note_alerts_once_across_tabs_even_interleaved() {
-        let mut recent = Vec::new();
-        let seen: Vec<bool> = ["A", "B", "A", "B"].iter().map(|n| first_sight(&mut recent, n)).collect();
-        assert_eq!(seen, [true, true, false, false]);
-        assert!(first_sight(&mut recent, "C"));
-        assert!(first_sight(&mut recent, "A"), "only the last 2 are kept");
-    }
 
     #[test]
     fn no_gender_is_pale_yellow_that_reads_on_the_background() {

@@ -349,7 +349,7 @@ expect "the console shows the toolbar, a limit counter and its slash commands" "
 expect "a click on a command in Help puts it at the start of the box" "DEVHELP \"/"
 
 if [ -z "$win" ]; then
-SETTINGS='{"notifications": true, "play_sound": false}' wrap="env FCQ_TEST_NOTIFY_BUS=1 dbus-run-session --config-file=tests/bus.conf -- /usr/bin/python3 tests/notify-server.py" run 12000
+SETTINGS='{"notifications": true, "always_notify": true, "play_sound": false}' wrap="env FCQ_TEST_NOTIFY_BUS=1 dbus-run-session --config-file=tests/bus.conf -- /usr/bin/python3 tests/notify-server.py" run 12000
 SETTINGS=
 expect "a notification's title isn't escaped" "DEVNOTIFY Kit O'Neil avatar"
 expect "entities other clients left in a message show as characters" "body Hi & <hello>, it's me"
@@ -358,6 +358,8 @@ expect "a notification's avatar is fetched when not cached" "DEVNOTIFY Bestie av
 expect "notifications are normal urgency, the desktop's timeout, a click action" "NOTIFYCALL app=FCQ urgency=1 timeout=-1 actions=default desktop=io.github.pnoymnoy.fcq"
 expect "a notification carries the sender's avatar" "image=100x100 summary=Bestie"
 expect "a click on a notification comes back, with its activation token" "DEVNOTIFYCLICK test-token"
+echo "NOTES $(grep -c "^NOTIFYCALL.*sent you a note: RE: Story" "$dir/out")" >> "$dir/out"
+expect "two notes with one subject notify twice, a repeated one doesn't" "NOTES 2"
 fi
 
 run 26000 --select @bestie --dev-open input

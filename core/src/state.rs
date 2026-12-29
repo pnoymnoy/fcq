@@ -58,7 +58,7 @@ pub enum Sound {
     Login,
     Logout,
     ModAlert,
-    NewNote,
+    NewNote(i64),
     Silence,
 }
 
@@ -1435,7 +1435,7 @@ impl State {
                     user(&sender),
                     unbracket(&r.subject.unwrap_or_default())
                 );
-                self.notify(Key::Console, sender.clone(), text.clone(), Some(sender), Sound::NewNote);
+                self.notify(Key::Console, sender.clone(), text.clone(), Some(sender), Sound::NewNote(id));
                 text
             }
             "friendrequest" => format!("{} has sent you a friend request.", user(&name)),

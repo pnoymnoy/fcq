@@ -111,7 +111,7 @@ pub fn sound_file(sound: Sound) -> Option<String> {
         Sound::Login => "login",
         Sound::Logout => "logout",
         Sound::ModAlert => "modalert",
-        Sound::NewNote => "newnote",
+        Sound::NewNote(_) => "newnote",
         Sound::Silence => return None,
     };
     Some(format!("qrc:/qt/qml/fcq/sounds/{name}.oga"))

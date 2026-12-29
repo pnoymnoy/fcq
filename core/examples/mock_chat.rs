@@ -733,6 +733,9 @@ async fn session(ws: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>) 
                 if n == 3 {
                     send!(format!("PRI {}", json!({"character": "Bestie", "message": "Hey you! Got a minute?"})));
                     send!(format!("PRI {}", json!({"character": "Kit O'Neil", "message": "Hi &amp; &lt;hello&gt;, it&amp;#39;s me"})));
+                    for id in [1, 2, 2] {
+                        send!(format!("RTB {}", json!({"type": "note", "sender": "Bestie", "subject": "RE: Story", "id": id})));
+                    }
                     send!(format!("PRI {}", json!({"character": "Bestie", "message": "[eicon]wave[/eicon][eicon]dance[/eicon][eicon]spin[/eicon]\n[eicon]spin[/eicon] [eicon]wave[/eicon] [eicon]dance[/eicon]\nA collage above, and [eicon]wave[/eicon] [eicon]spin[/eicon] in a line"})));
                 }
             }
