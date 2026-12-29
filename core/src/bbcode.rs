@@ -1712,10 +1712,11 @@ mod tests {
 
     #[test]
     fn raised_text_adds_only_so_much() {
+        let tag = regex::Regex::new("<[^>]*>").unwrap();
         for text in [format!("[s][sup]{}[/sup][/s]", "a ".repeat(3000)), "[sup]a[/sup]".repeat(3000), "[sub]a[/sub] ".repeat(3000)] {
             let shown = chat(&text, &Context { pieces: true, ..Context::default() });
             assert_eq!(shown.html.matches('\u{feff}').count(), RUN_MAX);
-            let visible = regex::Regex::new("<[^>]*>").unwrap().replace_all(&shown.html, "").to_string();
+            let visible = tag.replace_all(&shown.html, "").to_string();
             assert_eq!(shown.pieces.last().unwrap().doc.end, units(visible.trim_end_matches('\u{feff}')), "positions match the text");
             assert_eq!(chat_source(&text, &Context::default(), 0, usize::MAX), text);
         }
