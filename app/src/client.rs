@@ -1346,6 +1346,12 @@ impl qobject::ChatClient {
         }
     }
 
+    fn send_click(self: Pin<&mut Self>, c: Client) {
+        match self.phase.to_string().as_str() {
+            "connecting" | "connected" => self.send_cmd(Command::Send(c)),
+            _ => self.with_state(|s| s.refused(&translate("Client", "You are not connected."), now())),
+        }
+    }
 
     fn sync_all(mut self: Pin<&mut Self>) {
         if self.state.is_none() {
@@ -1727,7 +1733,7 @@ impl qobject::ChatClient {
     }
 
     fn join(self: Pin<&mut Self>, channel: &QString) {
-        self.send_cmd(Command::Send(Client::Jch { channel: channel.to_string() }));
+        self.send_click(Client::Jch { channel: channel.to_string() });
     }
 
     fn open_channel(mut self: Pin<&mut Self>, channel: &QString) {
@@ -2174,7 +2180,7 @@ impl qobject::ChatClient {
         let Some(state) = self.state.as_ref() else { return };
         let name = name.to_string();
         let action = if state.is_ignored(&name) { "delete" } else { "add" };
-        self.send_cmd(Command::Send(Client::Ign { action, character: name }));
+        self.send_click(Client::Ign { action, character: name });
     }
 
     fn toggle_hidden(&self, name: &QString) {

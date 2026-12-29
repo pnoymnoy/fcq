@@ -560,6 +560,19 @@ impl State {
         self.take()
     }
 
+    pub fn refused(&mut self, text: &str, now: u32) -> Vec<Effect> {
+        self.show_error(text);
+        self.problem(text, now)
+    }
+
+    fn show_error(&mut self, message: &str) {
+        let sel = self.selected.clone();
+        if let Some(c) = self.conversation_mut(&sel) {
+            c.error = message.into();
+        }
+        self.fx.push(Effect::Changed(Change::Info(sel)));
+    }
+
     fn add_event(&mut self, text: &str, time: u32) {
         let m = self.event(text, time);
         self.add_console(m.clone());
@@ -942,11 +955,7 @@ impl State {
                 if number == 14 {
                     self.wanted = None;
                 }
-                let sel = self.selected.clone();
-                if let Some(c) = self.conversation_mut(&sel) {
-                    c.error = message.clone();
-                }
-                self.fx.push(Effect::Changed(Change::Info(sel)));
+                self.show_error(&message);
                 self.add_event(&format!("[color=red]Error: {message}[/color]"), now);
             }
             Server::Fks { characters } => self.fx.push(Effect::SearchResults(characters)),

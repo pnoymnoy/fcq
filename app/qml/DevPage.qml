@@ -332,6 +332,7 @@ Item {
             }
             else if (what === "disconnect0") { if (page.parent.parent.index === 0) client.disconnect() }
             else if (what === "charnow") console.log("DEVCHARNOW", client.character, client.phase)
+            else if (what === "converror") console.log("DEVCONVERROR", client.phase, client.conversationInfo(client.selected).error)
             else if (what === "loginsettings") {
                 devFind(page.parent.children[1], "settingsButton").clicked()
                 console.log("DEVLOGINSETTINGS", settingsDialog.item?.visible ?? false)

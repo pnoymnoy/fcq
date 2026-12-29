@@ -59,7 +59,7 @@ AppDialog {
         }
         RowLayout {
             TextField { id: newRoom; placeholderText: qsTr("New private room name"); Layout.fillWidth: true }
-            PushButton { text: qsTr("Create"); icon.name: "list-add"; enabled: newRoom.text; onClicked: { dlg.client.send("_", "/makeroom " + newRoom.text, false); newRoom.text = "" } }
+            PushButton { text: qsTr("Create"); icon.name: "list-add"; enabled: newRoom.text && dlg.client.phase === "connected"; onClicked: { dlg.client.send("_", "/makeroom " + newRoom.text, false); newRoom.text = "" } }
         }
     }
 
