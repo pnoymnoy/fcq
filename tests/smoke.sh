@@ -348,7 +348,7 @@ expect "the console shows the toolbar, a limit counter and its slash commands" "
 expect "a click on a command in Help puts it at the start of the box" "DEVHELP \"/"
 
 if [ -z "$win" ]; then
-SETTINGS='{"notifications": true, "play_sound": false}' wrap="env FCQ_TEST_NOTIFY_BUS=1 dbus-run-session -- /usr/bin/python3 tests/notify-server.py" run 12000
+SETTINGS='{"notifications": true, "play_sound": false}' wrap="env FCQ_TEST_NOTIFY_BUS=1 dbus-run-session --config-file=tests/bus.conf -- /usr/bin/python3 tests/notify-server.py" run 12000
 SETTINGS=
 expect "a notification's title isn't escaped" "DEVNOTIFY Kit O'Neil avatar"
 expect "entities other clients left in a message show as characters" "body Hi & <hello>, it's me"
