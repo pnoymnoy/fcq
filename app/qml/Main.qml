@@ -368,7 +368,7 @@ ApplicationWindow {
         }
     }
 
-    Loader { active: Desktop.dev; source: "DevMain.qml" }
+    Loader { id: devMain; active: Desktop.dev; source: "DevMain.qml" }
 
     Tray {
         id: tray

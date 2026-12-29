@@ -21,6 +21,7 @@ Item {
         onTriggered: {
             const step = steps[0]
             steps = steps.slice(1)
+            devMain.item.stepDone()
             if (step === "wait") return
             const [what, x, y] = step.split(",").map(Number)
             client.devMouse(what, x, y)
@@ -106,6 +107,7 @@ Item {
             started = true
             const what = steps[0]
             steps = steps.slice(1)
+            devMain.item.stepDone()
             if (what === "settings") settingsDialog.open()
             else if (what === "settingproblems") { client.setSetting("proxy_address", "nonsense"); console.log("DEVPROBLEMS", client.settingProblem("proxy_address", "nonsense"), client.settingProblem("proxy_address", "localhost:1080"), client.settingProblem("log_export_dir", "rel/dir"), "saved=[" + client.globalSettings.proxy_address + "]") }
             else if (what === "restart") devRestart.start()
@@ -524,6 +526,6 @@ Item {
         ]
         interval: 1500
         repeat: true
-        onTriggered: step < steps.length ? steps[step++]() : stop()
+        onTriggered: { devMain.item.lastStep = Date.now(); step < steps.length ? steps[step++]() : stop() }
     }
 }

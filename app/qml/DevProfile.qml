@@ -17,6 +17,7 @@ Item {
         onTriggered: {
             const step = steps[0]
             steps = steps.slice(1)
+            devMain.item.stepDone()
             if (step.startsWith("tab:")) tabs.currentIndex = parseInt(step.slice(4))
             else if (step.startsWith("toggle:")) pv.toggleCollapse(step.slice(7))
             else if (step === "image") { viewer.source = pv.info.images[0].full; viewer.open() }

@@ -5,6 +5,9 @@ import fcq
 Item {
     id: dev
     readonly property var args: Qt.application.arguments
+    property int stepsLeft: [["--dev-open", "|"], ["--dev-mouse", ";"], ["--dev-profile", ";"]].reduce((n, [option, separator]) => n + (args.includes(option) ? args[args.indexOf(option) + 1].split(separator).length : 0), 0)
+    property double lastStep: 0
+    function stepDone() { stepsLeft--; lastStep = Date.now() }
     Timer {
         readonly property int at: args.indexOf("--dev-tabs")
         running: at > 0
@@ -29,9 +32,17 @@ Item {
     }
     Timer {
         readonly property int at: args.indexOf("--grab")
+        readonly property int settle: 2000
         running: at > 0
         interval: Number(args[at + 2] || 1500)
-        onTriggered: { tabs.itemAt(0).client.devGrab(args[at + 1]); console.log("DEVGRAB done"); win.quit() }
+        onTriggered: {
+            // A slow machine's steps come late.
+            const wait = dev.stepsLeft > 0 ? settle : dev.lastStep + settle - Date.now()
+            if (wait > 0) { interval = wait; return restart() }
+            tabs.itemAt(0).client.devGrab(args[at + 1])
+            console.log("DEVGRAB done")
+            win.quit()
+        }
     }
     Timer {
         running: args.includes("--dev-idle")

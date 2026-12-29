@@ -169,7 +169,7 @@ Item {
         property var steps: []
         interval: 300
         repeat: true
-        onTriggered: steps.length ? steps.shift()() : stop()
+        onTriggered: { devMain.item.lastStep = Date.now(); steps.length ? steps.shift()() : stop() }
     }
 
 
