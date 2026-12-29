@@ -75,9 +75,9 @@ pub struct Roll {
     #[serde(default)]
     pub rolls: Vec<String>,
     #[serde(default)]
-    pub results: Vec<i64>,
+    pub results: Vec<f64>,
     #[serde(default)]
-    pub endresult: Option<i64>,
+    pub endresult: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

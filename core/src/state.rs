@@ -1291,7 +1291,7 @@ impl State {
         } else {
             let end = r.endresult.unwrap_or_default();
             let results = if r.results.len() > 1 {
-                format!("{} = {end}", r.results.iter().map(i64::to_string).collect::<Vec<_>>().join("+"))
+                format!("{} = {end}", r.results.iter().map(f64::to_string).collect::<Vec<_>>().join("+"))
             } else {
                 end.to_string()
             };
@@ -2094,6 +2094,19 @@ mod tests {
         let re = highlight_regex("кот|café|bob").unwrap();
         assert!(re.is_match("Мой кот спит") && re.is_match("at the Café.") && re.is_match("hi @Bob!"));
         assert!(!re.is_match("котик") && !re.is_match("cafés") && !re.is_match("bobby"));
+    }
+
+    #[test]
+    fn rolls_show_whole_numbers_and_fractions() {
+        let mut s = connected_state();
+        for frame in [
+            r#"RLL {"type":"dice","message":"","character":"bob","channel":"Frontpage","rolls":["1d6","2"],"results":[4,2],"endresult":6}"#,
+            r#"RLL {"type":"dice","message":"","character":"bob","channel":"Frontpage","rolls":["1d6","0.5"],"results":[4,0.5],"endresult":4.5}"#,
+        ] {
+            s.apply(parse(frame), 1);
+        }
+        let shown: Vec<&str> = s.channels[0].conv.messages.iter().rev().take(2).map(|m| &*m.text).collect();
+        assert_eq!(shown, ["rolls 1d6+0.5: 4+0.5 = 4.5", "rolls 1d6+2: 4+2 = 6"]);
     }
 
     #[test]
