@@ -104,7 +104,7 @@ use crate::client::{QueueGuarded, background, gender_color, render_plain, render
 use crate::qapp::{args, translate};
 use crate::row;
 use crate::rows::{Row, model, qobject::RowModel};
-use crate::services::rt;
+use crate::services::log_job;
 use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QMap, QMapPair_QString_QVariant, QString, QStringList};
@@ -329,7 +329,7 @@ impl qobject::LogBrowser {
         self.as_mut().rust_mut().backend = backend.clone();
         self.as_mut().rust_mut().refreshes += 1;
         let (wanted, thread) = (self.refreshes, self.qt_thread());
-        rt().spawn_blocking(move || {
+        log_job(move || {
             let result = backend.open().and_then(|logs| logs.characters());
             let _ = thread.queue_guarded(move |mut obj| {
                 if obj.refreshes != wanted {
@@ -357,7 +357,7 @@ impl qobject::LogBrowser {
         self.as_mut().set_error(QString::default());
         let backend = self.backend.clone();
         let thread = self.qt_thread();
-        rt().spawn_blocking(move || {
+        log_job(move || {
             let result = backend.open().and_then(work);
             let _ = thread.queue_guarded(move |mut obj| {
                 obj.as_mut().rust_mut().running -= 1;
@@ -441,7 +441,7 @@ impl qobject::LogBrowser {
         self.as_mut().set_progress(qs(&translate("LogBrowser", "Exporting…")));
         let backend = self.backend.clone();
         let thread = self.qt_thread();
-        rt().spawn_blocking(move || {
+        log_job(move || {
             use fcq_core::export::fcq::{self, Job, Look};
             let ranks: Vec<(&str, &str)> = ["gem", "key", "star", "shield-halved"].into_iter().filter_map(|r| Some((r, crate::qapp::own_svg(r)?))).collect();
             let look = Look {
@@ -846,7 +846,7 @@ impl qobject::LogBrowser {
         self.as_mut().set_searching(true);
         let backend = self.backend.clone();
         let thread = self.qt_thread();
-        rt().spawn_blocking(move || {
+        log_job(move || {
             let total = std::cell::Cell::new(0);
             let send = |place: Place, day: u16, mut hits: logsearch::Hits| {
                 hits.truncate(MAX_FOUND - total.get());

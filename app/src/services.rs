@@ -11,11 +11,16 @@ pub fn rt() -> &'static tokio::runtime::Runtime {
     RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
-            .max_blocking_threads(4)
             .enable_all()
             .build()
             .expect("tokio runtime")
     })
+}
+
+/// Logs get their own job queue
+pub fn log_job(job: impl FnOnce() + Send + 'static) {
+    static JOBS: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+    JOBS.get_or_init(|| tokio::runtime::Builder::new_current_thread().max_blocking_threads(4).build().expect("tokio runtime")).spawn_blocking(job);
 }
 
 pub struct LogWrite {
@@ -186,5 +191,24 @@ pub fn preview_log(entry: &str) {
         use std::io::Write;
         let now = fcq_core::settings::now_secs();
         let _ = writeln!(f, "[{}] {entry}", fcq_core::profile::local_datetime(now as i64));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn stuck_log_jobs_leave_name_lookups_alone() {
+        let stuck = Arc::new(Mutex::new(()));
+        let hold = stuck.lock().unwrap();
+        for _ in 0..8 {
+            let stuck = stuck.clone();
+            log_job(move || drop(stuck.lock()));
+        }
+        let lookup = rt().block_on(async { tokio::time::timeout(std::time::Duration::from_secs(5), rt().spawn_blocking(|| ())).await });
+        drop(hold);
+        assert!(lookup.is_ok());
     }
 }

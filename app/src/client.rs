@@ -1235,7 +1235,7 @@ impl qobject::ChatClient {
                     let character = self.character.to_string();
                     let Some(log_key) = self.state.as_ref().and_then(|s| s.conversation(&key).map(|c| c.log_key.clone())) else { continue };
                     let (thread, id) = (self.qt_thread(), self.session);
-                    rt().spawn_blocking(move || {
+                    services::log_job(move || {
                         let records = services::log_backend().open().and_then(|logs| logs.backlog(&character, &log_key, BACKLOG)).unwrap_or_else(|e| {
                             eprintln!("backlog {log_key}: {e}");
                             Vec::new()
