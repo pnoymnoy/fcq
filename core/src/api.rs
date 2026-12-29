@@ -48,6 +48,25 @@ pub struct Account {
     ids: std::sync::Mutex<HashMap<String, u64>>,
 }
 
+#[derive(Default)]
+pub struct Accounts(std::sync::Mutex<HashMap<String, Arc<Account>>>);
+
+impl Accounts {
+    pub async fn log_in(&self, new: Arc<Account>) -> Result<(Arc<Account>, Vec<String>, Option<String>), ApiError> {
+        let key = new.name.to_lowercase();
+        let known = self.0.lock().unwrap().get(&key).filter(|a| a.password == new.password).cloned();
+        let account = known.unwrap_or(new);
+        let (characters, default_character) = account.characters().await?;
+        let mut map = self.0.lock().unwrap();
+        // Another tab may have logged in meanwhile.
+        let shared = map.entry(key).or_insert_with(|| account.clone());
+        if shared.password != account.password {
+            *shared = account;
+        }
+        Ok((shared.clone(), characters, default_character))
+    }
+}
+
 /// F-List answers maintenance in plain text.
 async fn json(r: reqwest::Response) -> Result<Value, ApiError> {
     let status = r.status();
@@ -82,10 +101,6 @@ impl Account {
     pub fn create(http: reqwest::Client, name: &str, password: &str) -> Arc<Account> {
         let site = dev_env!("FCQ_SITE").unwrap_or_else(|| SITE.into());
         Arc::new(Account::new(http, &site, name, password))
-    }
-
-    pub fn password_matches(&self, password: &str) -> bool {
-        self.password == password
     }
 
     pub async fn characters(&self) -> Result<(Vec<String>, Option<String>), ApiError> {
@@ -262,5 +277,33 @@ mod tests {
         let v: Value = account.call("bookmark-list.php", &[]).await.unwrap();
         assert_eq!(v["characters"][0], "X");
         assert_eq!(issued.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn only_a_password_that_works_changes_the_shared_account() {
+        let valid = Arc::new(std::sync::Mutex::new("right"));
+        let v = valid.clone();
+        let site = serve(move |_, body| {
+            if body.contains(&format!("password={}&", v.lock().unwrap())) {
+                r#"{"error":"","ticket":"t","characters":{"Alice":1},"default_character":1}"#.into()
+            } else {
+                r#"{"error":"Login failed."}"#.into()
+            }
+        })
+        .await;
+        let accounts = Accounts::default();
+        let log_in = |password| accounts.log_in(Arc::new(Account::new(reqwest::Client::new(), &site, "Acc", password)));
+
+        let (first, second) = tokio::join!(log_in("right"), log_in("right"));
+        let first = first.unwrap().0;
+        assert!(Arc::ptr_eq(&first, &second.unwrap().0));
+
+        assert!(log_in("wrong").await.is_err());
+        assert!(Arc::ptr_eq(&first, &log_in("right").await.unwrap().0));
+
+        *valid.lock().unwrap() = "changed";
+        let changed = log_in("changed").await.unwrap().0;
+        assert!(!Arc::ptr_eq(&first, &changed));
+        assert!(Arc::ptr_eq(&changed, &log_in("changed").await.unwrap().0));
     }
 }

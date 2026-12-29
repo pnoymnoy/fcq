@@ -341,7 +341,7 @@ use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QMap, QMapPair_QString_QVariant, QString, QStringList, QVariant};
 use serde_json::{Map, Value, json};
-use fcq_core::api::Account;
+use fcq_core::api::{Account, Accounts};
 use fcq_core::bbcode::{self, Rendered};
 use fcq_core::export::Names;
 use fcq_core::logs;
@@ -375,8 +375,8 @@ fn keyring_entry(user: &str) -> keyring_core::Result<keyring_core::Entry> {
 }
 const BACKLOG: usize = 20;
 
-fn accounts() -> &'static Mutex<HashMap<String, Arc<Account>>> {
-    static A: OnceLock<Mutex<HashMap<String, Arc<Account>>>> = OnceLock::new();
+fn accounts() -> &'static Accounts {
+    static A: OnceLock<Accounts> = OnceLock::new();
     A.get_or_init(Default::default)
 }
 
@@ -782,18 +782,10 @@ impl qobject::ChatClient {
         self.as_mut().set_error(QString::default());
         let thread = self.qt_thread();
         rt().spawn(async move {
-            let acct = {
-                let mut map = accounts().locked();
-                let slot = map.entry(name.to_lowercase()).or_insert_with(|| Account::create(api_http(), &name, &password));
-                if !slot.password_matches(&password) {
-                    *slot = Account::create(api_http(), &name, &password);
-                }
-                slot.clone()
-            };
-            let result = acct.characters().await;
+            let result = accounts().log_in(Account::create(api_http(), &name, &password)).await;
             let (user, remember) = (name.to_lowercase(), remember.filter(|_| result.is_ok()));
             let _ = thread.queue_guarded(move |mut obj| match result {
-                Ok((chars, default)) => {
+                Ok((acct, chars, default)) => {
                     {
                         let mut g = global();
                         g.account = name.clone();
