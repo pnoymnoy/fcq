@@ -262,7 +262,7 @@ struct Idle {
     back: bool,
 }
 
-fn unbracket(s: &str) -> String {
+pub(crate) fn unbracket(s: &str) -> String {
     s.replace(['[', ']'], "")
 }
 

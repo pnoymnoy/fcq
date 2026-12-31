@@ -1,7 +1,7 @@
 //! Slash commands, after 3.0's `slash_commands.ts`. `/me` and `/warn` are chat text, not commands.
 
 use crate::proto::Client;
-use crate::state::{Key, State, starts_with_word};
+use crate::state::{Key, State, starts_with_word, unbracket};
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -137,7 +137,7 @@ pub static COMMANDS: &[Command] = &[
     cmd!("setmode", CHANNEL, RoomOwner, "<ads|chat|both>", "Set whether ads and/or chat are allowed here.", [Mode], |c, v| raw("RMO", json!({"channel": c.channel, "mode": v[0]}))),
     cmd!("setdescription", CHANNEL, RoomOp, "<description>", "Set this room's description (BBCode allowed).", [Str], |c, v| raw("CDS", json!({"channel": c.channel, "description": v[0]}))),
     cmd!("code", CHANNEL, RoomOwner, "", "Copy a BBCode link to this channel.", [], |c, _| {
-        Action::Copy(format!("[session={}]{}[/session]", c.channel_name, c.channel), "Channel code copied to your clipboard.".into())
+        Action::Copy(format!("[session={}]{}[/session]", unbracket(&c.channel_name), c.channel), "Channel code copied to your clipboard.".into())
     }),
     cmd!("killchannel", CHANNEL, RoomOwner, "", "Permanently destroy this room.", [], |c, _| raw("KIC", json!({"channel": c.channel}))),
     cmd!("createchannel", ANY, ChatOp, "<name>", "Create an official, staff-moderated channel.", [Str], |_, v| raw("CRC", json!({"channel": v[0]}))),
@@ -278,7 +278,7 @@ mod tests {
         let mut s = State::new("Me", CharacterData::default());
         for frame in [
             r#"LIS {"characters":[["Me","Female","online",""],["John Smith","Male","online",""],["Bob","Male","busy",""]]}"#,
-            r#"JCH {"channel":"ADH-abc","character":{"identity":"Me"},"title":"My Room"}"#,
+            r#"JCH {"channel":"ADH-abc","character":{"identity":"Me"},"title":"[RP] My Room"}"#,
         ] {
             s.apply(Server::parse(frame).unwrap(), 0);
         }
@@ -320,7 +320,7 @@ mod tests {
         );
         assert_eq!(raw_of(parse(&s, &Key::Console, "/status away").unwrap()), r#"STA {"status":"away","statusmsg":""}"#);
         assert_eq!(raw_of(parse(&s, &Key::Private("bob".into()), "/roll 2d6+1").unwrap()), r#"RLL {"dice":"2d6+1","recipient":"bob"}"#);
-        assert_eq!(parse(&s, &room, "/code").unwrap(), Action::Copy("[session=My Room]adh-abc[/session]".into(), "Channel code copied to your clipboard.".into()));
+        assert_eq!(parse(&s, &room, "/code").unwrap(), Action::Copy("[session=RP My Room]adh-abc[/session]".into(), "Channel code copied to your clipboard.".into()));
     }
 
     #[test]
