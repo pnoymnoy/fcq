@@ -94,6 +94,7 @@ ApplicationWindow {
         }
     }
 
+    readonly property int maxCharacters: 5
     ListModel { id: tabModel; ListElement { uid: 0 } }
     property int nextUid: 1
     // A click on a notification carries no id, so it opens the latest one's conversation.
@@ -102,7 +103,9 @@ ApplicationWindow {
 
     header: TabBar {
         id: bar
-        rightPadding: updateButton.visible ? updateButton.width : 0
+        rightPadding: (plusTab.visible ? plusTab.width : 0) + (updateButton.visible ? updateButton.width : 0)
+        // availableWidth causes a binding loop
+        readonly property real tabShare: Math.floor((win.width - leftPadding - rightPadding - spacing * (tabModel.count - 1)) / tabModel.count)
         Repeater {
             model: tabModel
             AppTabButton {
@@ -116,9 +119,8 @@ ApplicationWindow {
                 // Own padding: some styles (Fusion) leave none, putting the avatar on the edge.
                 leftPadding: 8
                 rightPadding: closer.visible ? closer.width + 12 : 8
-                width: tabRow.implicitWidth + leftPadding + rightPadding
+                width: Math.min(leftPadding + name.x + name.implicitWidth + rightPadding, bar.tabShare)
                 contentItem: Row {
-                    id: tabRow
                     spacing: 6
                     opacity: tabButton.textOpacity
                     Avatar {
@@ -128,7 +130,10 @@ ApplicationWindow {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Label {
+                        id: name
+                        width: tabButton.availableWidth - x
                         text: tabButton.title
+                        elide: Text.ElideRight
                         font.bold: tabButton.tab?.client.unread ?? false
                         color: tabButton.tab?.client.mentions ? Colors.positive : palette.buttonText
                         anchors.verticalCenter: parent.verticalCenter
@@ -168,7 +173,7 @@ ApplicationWindow {
         Accessible.name: qsTr("New Tab")
         ToolTip.text: Accessible.name + " (" + newTabKey.nativeText + ")"
         ToolTip.visible: hovered
-        visible: tabModel.count < 3
+        visible: tabModel.count < win.maxCharacters
         focusPolicy: Qt.NoFocus
         onClicked: win.newTab()
         contentItem: Item {
@@ -218,7 +223,7 @@ ApplicationWindow {
         return out
     }
     function newTab() {
-        if (tabModel.count >= 3) return
+        if (tabModel.count >= win.maxCharacters) return
         tabModel.append({ uid: win.nextUid++ })
         bar.currentIndex = tabModel.count - 1
     }

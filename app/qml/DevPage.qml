@@ -320,7 +320,11 @@ Item {
                 console.log("DEVACCOUNT", m.opened || m.visible, texts.join(",").replace(/\u2026/g, "..."))
                 m.close()
             }
-            else if (what === "newtab") { const bar = page.Window.window.header; devFind(bar, "newTab").clicked(); console.log("DEVNEWTAB", bar.count, bar.currentIndex) }
+            else if (what === "newtab") {
+                const bar = page.Window.window.header, plus = devFind(bar, "newTab"), fits = plus.x + plus.width <= bar.width && bar.contentWidth <= bar.availableWidth
+                plus.clicked()
+                console.log("DEVNEWTAB", bar.count, bar.currentIndex, "fitted", fits, "still there", plus.visible)
+            }
             else if (what === "postingicon") console.log("DEVPOSTINGICON", devFind(page, "postingAds").visible)
             else if (what === "charlist") { const p = page.parent.children[1], l = devFind(p, "characterList"); console.log("DEVCHARS", p.names.join(","), "at", l.currentIndex, "focus", l.activeFocus) }
             else if (what.startsWith("chartaken:")) page.parent.children[1].taken = [what.slice(10)]

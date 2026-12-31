@@ -252,6 +252,12 @@ expect "and stays unticked once unticked" "DEVREMEMBER false"
 run 6000 --dev-at 1000 --dev-open newtab
 expect "the + tab adds a tab and shows it" "DEVNEWTAB 2 1"
 
+long="Wwwwwwwwwwwwwwwwwww"
+LOGIN="tester:pw:${long}a,${long}b,${long}c,${long}d" SETTINGS='{"notifications": false, "play_sound": false, "dialog_sizes": {"main": [800, 560]}}' run 7000 --dev-tabs 4 --dev-at 1000 --dev-open newtab
+expect "long names leave the + tab in the window, and the fifth tab is the last" "DEVNEWTAB 5 4 fitted true still there false"
+refute "however often it's asked for" "DEVNEWTAB 6"
+refute "and sizing the tabs isn't a loop" "Binding loop"
+
 FCQ_MOCK_DROP=1 run 8000 --dev-at 1000 --dev-open "charnow|none|none|chan:elsewhere|charnow|converror"
 expect "a new login is connected" "DEVCHARNOW Tester connected"
 expect "a dropped connection shows as reconnecting at once" "DEVCHARNOW Tester reconnecting"
