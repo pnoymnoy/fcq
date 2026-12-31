@@ -982,6 +982,8 @@ impl State {
                     let m = self.event(&text, now);
                     self.add_console(m.clone());
                     if let Some(i) = self.private_index(&name) {
+                        self.privates[i].typing = "clear".into();
+                        self.fx.push(Effect::Changed(Change::Conversations));
                         self.add_private(i, m);
                     }
                 }
