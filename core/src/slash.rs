@@ -251,10 +251,10 @@ pub fn parse(state: &State, key: &Key, input: &str) -> Result<Action, String> {
             // Server rejects bad names itself. Quotes force a name that isn't listed online.
             P::Char => match value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
                 Some(quoted) => quoted.trim().into(),
-                None if state.character(value).is_none_or(|c| c.status == "offline") => {
-                    return Err(format!("The character you entered is not online. Put the name in double quotes if you want to override. {USAGE}"));
-                }
-                None => value.trim().into(),
+                None => match state.character(value.trim()).filter(|c| c.status != "offline") {
+                    Some(c) => c.name.clone(),
+                    None => return Err(format!("The character you entered is not online. Put the name in double quotes if you want to override. {USAGE}")),
+                },
             },
         });
         rest = tail;
@@ -310,6 +310,7 @@ mod tests {
         let s = state();
         let room = Key::Channel("adh-abc".into());
         assert_eq!(raw_of(parse(&s, &room, "/kick John Smith").unwrap()), r#"CKU {"channel":"adh-abc","character":"John Smith"}"#);
+        assert_eq!(raw_of(parse(&s, &room, "/op john smith").unwrap()), r#"COA {"channel":"adh-abc","character":"John Smith"}"#);
         assert_eq!(
             raw_of(parse(&s, &room, "/timeout John Smith, 15").unwrap()),
             r#"CTU {"channel":"adh-abc","character":"John Smith","length":15}"#
