@@ -330,7 +330,7 @@ fn user(name: &str) -> String {
 }
 
 pub fn highlight_regex(words: &str) -> Option<regex::Regex> {
-    regex::Regex::new(&format!(r"(?i)\b({words})\b")).ok()
+    regex::Regex::new(&format!(r"(?i)\b{{start-half}}({words})\b{{end-half}}")).ok()
 }
 
 /// Name lookups run for every member row.
@@ -2094,6 +2094,9 @@ mod tests {
         let re = highlight_regex("кот|café|bob").unwrap();
         assert!(re.is_match("Мой кот спит") && re.is_match("at the Café.") && re.is_match("hi @Bob!"));
         assert!(!re.is_match("котик") && !re.is_match("cafés") && !re.is_match("bobby"));
+        let re = highlight_regex(r"\-Bella\-|c\+\+|:3|bob").unwrap();
+        assert!(re.is_match("hello -Bella-!") && re.is_match("i like c++ a lot") && re.is_match("hi :3") && re.is_match("Bob's"));
+        assert!(!re.is_match("Bella") && !re.is_match("c++11") && !re.is_match("at 10:30") && !re.is_match("bobby"));
     }
 
     #[test]
