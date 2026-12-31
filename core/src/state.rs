@@ -1249,8 +1249,9 @@ impl State {
             Some((format!("posted in {name}"), format!("{} posted in {session}: {}", user(sender), m.text)))
         } else {
             word.map(|w| {
-                let preview = if m.text.chars().count() > 25 {
-                    format!("{}...", m.text.chars().take(25).collect::<String>().trim())
+                let plain = crate::bbcode::plain(&m.text);
+                let preview = if plain.chars().count() > 25 {
+                    format!("{}...", plain.chars().take(25).collect::<String>().trim())
                 } else {
                     m.text.to_string()
                 };
