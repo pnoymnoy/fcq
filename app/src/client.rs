@@ -1255,8 +1255,7 @@ impl qobject::ChatClient {
                         self.as_mut().sound_requested(qs(&file), volume as i32);
                     }
                     if show {
-                        // Other clients send `&#39;`, which the server encodes again: decoded here
-                        // as chat does. Plain text: the tray escapes it where the body is markup.
+                        // Other clients send `&#39;`, which the server encodes again.
                         let (title, body) = (fcq_core::state::decode_html(&title), fcq_core::state::decode_html(&body));
                         self.as_mut().notified(qs(&title), qs(&body), qs(&key.to_string()), qs(&avatar.unwrap_or_default()));
                     }

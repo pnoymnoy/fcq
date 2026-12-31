@@ -1270,7 +1270,7 @@ impl State {
             let ev = self.event(&event, now);
             self.add_console(ev);
         } else if notify_all || friendly {
-            let body = format!("{sender}: {}", m.text);
+            let body = if k == kind::ACTION { format!("*{sender}{}", m.text) } else { format!("{sender}: {}", m.text) };
             self.add_channel(i, m);
             self.notify(key.clone(), name, body, Some(sender.into()), Sound::Attention);
             self.mention(i, &key);
@@ -1307,7 +1307,7 @@ impl State {
             let key = Key::Channel(self.channels[i].id.clone());
             if r.kind == "bottle" && r.target.as_deref().is_some_and(|t| t.eq_ignore_ascii_case(&self.me)) {
                 m.highlight = true;
-                let body = format!("{}: {text}", r.character);
+                let body = format!("{} {text}", r.character);
                 self.notify(key.clone(), self.channels[i].conv.name.clone(), body, Some(r.character.clone()), Sound::Attention);
                 self.mention(i, &key);
             }
