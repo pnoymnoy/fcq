@@ -1212,7 +1212,7 @@ impl State {
         if who.eq_ignore_ascii_case(&self.me) {
             let ch = self.channels.remove(i);
             if self.selected == Key::Channel(ch.id) {
-                self.selected = Key::Console;
+                self.show_console();
             }
             self.fx.push(Effect::Changed(Change::Conversations));
         } else if !self.remove_member(i, who, now) {
@@ -1514,6 +1514,11 @@ impl State {
         self.take()
     }
 
+    fn show_console(&mut self) {
+        self.console.unread = Unread::None;
+        self.selected = Key::Console;
+    }
+
     pub fn set_focused(&mut self, focused: bool) -> Vec<Effect> {
         self.focused = focused;
         let sel = self.selected.clone();
@@ -1548,7 +1553,7 @@ impl State {
                         self.abandoned.insert(ch.id);
                     }
                     if self.selected == *key {
-                        self.selected = Key::Console;
+                        self.show_console();
                     }
                     self.fx.push(Effect::Changed(Change::Conversations));
                 }
@@ -1559,7 +1564,7 @@ impl State {
                     let p = self.privates.remove(i);
                     self.fx.push(Effect::Send(Client::Tpn { character: p.character, status: "clear" }));
                     if self.selected == *key {
-                        self.selected = Key::Console;
+                        self.show_console();
                     }
                     self.fx.push(Effect::Changed(Change::Conversations));
                 }
