@@ -186,13 +186,14 @@ pub(crate) fn is_device(name: &str) -> bool {
     ["CON", "PRN", "AUX", "NUL"].contains(&stem.as_str()) || digit("COM") || digit("LPT")
 }
 
-/// Windows 10 opens the device for a file named as one (Con, Nul), except by a `\\?\` path.
+/// Windows 10 opens the device for a file named Con and drops the space after "Equestria ", except by a `\\?\` path.
 pub fn past_devices(path: PathBuf) -> PathBuf {
     #[cfg(windows)]
     {
         use std::path::{Component, Prefix};
         let mut parts = path.components();
-        if matches!(parts.next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_))) && parts.any(|c| is_device(&c.as_os_str().to_string_lossy())) {
+        let changed = |c: Component| matches!(c, Component::Normal(n) if is_device(&n.to_string_lossy()) || n.to_string_lossy().ends_with([' ', '.']));
+        if matches!(parts.next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_))) && parts.any(changed) {
             let mut out = std::ffi::OsString::from(r"\\?\");
             out.push(path.components().collect::<PathBuf>());
             return out.into();

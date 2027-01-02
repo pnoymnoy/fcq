@@ -849,13 +849,15 @@ mod tests {
             cache.put("bob", &serde_json::json!({}), 7).unwrap();
             assert_eq!(cache.get(name).unwrap().0["name"], name);
         }
+        f.append("Me", "#equestria ", "Equestria ", &rec(at(1, 0), 0, "Me", "hi")).unwrap();
         let mut found = settings::folder_characters(&root);
         found.sort();
-        assert_eq!(found, ["Aux", "Com1", "Con", "Lpt1", "Nul", "Prn"]);
-        assert_eq!(survey(&root).unwrap().characters, 6);
+        assert_eq!(found, ["Aux", "Com1", "Con", "Lpt1", "Me", "Nul", "Prn"]);
+        assert_eq!(survey(&root).unwrap().characters, 7);
         let zip = dir.join("backup.zip");
         backup_folder(&root, &zip, &p).unwrap();
         assert!(zip::ZipArchive::new(File::open(&zip).unwrap()).unwrap().by_name("Con/logs/con").is_ok());
+        assert!(zip::ZipArchive::new(File::open(&zip).unwrap()).unwrap().by_name("Me/logs/#equestria ").is_ok());
 
         assert_eq!(import(&root, &path, &p).unwrap().failed, 0);
         assert_eq!(texts(&LogDb::open(&path).unwrap(), "Nul", "nul"), ["Nul:one", "Nul:two", "Nul:three"]);
