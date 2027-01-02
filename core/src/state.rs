@@ -998,6 +998,7 @@ impl State {
                     c.gender = gender;
                     c.status = status;
                     c.status_msg = decode_html(&msg);
+                    self.respell(&name);
                 }
                 self.fx.push(Effect::Changed(Change::Characters));
                 self.fx.push(Effect::Changed(Change::Friends));
@@ -1323,7 +1324,21 @@ impl State {
         }
     }
 
+    fn respell(&mut self, name: &str) {
+        let differs = |n: &str| n != name && n.eq_ignore_ascii_case(name);
+        for n in self.data.pinned.private.iter_mut().chain(&mut self.data.recent_private).filter(|n| differs(n)) {
+            *n = name.into();
+            self.fx.push(Effect::Save);
+        }
+        for p in self.privates.iter_mut().filter(|p| differs(&p.character)) {
+            p.character = name.into();
+            p.conv.name = name.into();
+            self.fx.push(Effect::Changed(Change::Conversations));
+        }
+    }
+
     fn online(&mut self, name: &str, gender: String, status: String, now: u32) {
+        self.respell(name);
         let c = self.char_mut(name);
         c.name = name.into();
         c.gender = gender;
@@ -2356,7 +2371,7 @@ mod tests {
     #[test]
     fn pinned_conversations_open_at_a_first_login_after_a_failed_attempt() {
         let mut data = CharacterData::default();
-        data.pinned.private = vec!["Pal".into()];
+        data.pinned.private = vec!["pal".into()];
         data.pinned.channels = vec!["frontpage".into()];
         let mut s = State::new("Me", data);
         s.connecting();
@@ -2364,6 +2379,8 @@ mod tests {
         s.connecting();
         assert!(s.connected(false, 0).contains(&Effect::JoinQueue(vec!["frontpage".into()])));
         assert_eq!(s.privates.len(), 1);
+        s.apply(parse(r#"NLN {"identity":"Pal","gender":"Male","status":"online"}"#), 1);
+        assert_eq!((&*s.privates[0].conv.name, &*s.data.pinned.private[0]), ("Pal", "Pal"), "the server's spelling");
     }
 
     #[test]
