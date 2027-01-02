@@ -8,7 +8,7 @@
 
 use crate::logs::{Logs, Record, is_long_post, kind, local_day, spans, system_offset};
 use crate::settings::{self, create_private_dir, private_file as private};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, MAIN_DB, OptionalExtension, params};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fs::OpenOptions;
@@ -199,8 +199,14 @@ impl LogDb {
         run(|| {
             create_private_dir(path.parent().unwrap_or(Path::new(".")))?;
             // Owner-only. SQLite gives -wal and -shm the main file's mode.
-            private(OpenOptions::new().write(true).create(true).truncate(false)).open(path)?;
+            match private(OpenOptions::new().write(true).create_new(true)).open(path) {
+                Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e.into()),
+                _ => {}
+            }
             let conn = Connection::open(path)?;
+            if conn.is_readonly(MAIN_DB)? {
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied).into());
+            }
             conn.busy_timeout(Duration::from_secs(30))?;
             let version: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
             if version > VERSION {
@@ -724,6 +730,18 @@ pub(crate) mod tests {
             let mode = std::fs::metadata(dir.join(f)).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode & 0o077, 0, "{f} is {mode:o}");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_second_connection_keeps_the_firsts_lock() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tmp("locks");
+        let _writer = open(&dir);
+        drop(open(&dir));
+        let file = format!(":{} ", std::fs::metadata(dir.join("logs.sqlite3")).unwrap().ino());
+        assert!(std::fs::read_to_string("/proc/locks").unwrap().contains(&file), "no lock left on the store");
         let _ = std::fs::remove_dir_all(dir);
     }
 
