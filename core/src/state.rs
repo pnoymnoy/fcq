@@ -756,6 +756,7 @@ impl State {
         for ch in &mut self.channels {
             ch.joined = false;
             ch.next_ad_ms = 0; // fserv's ad timer is per connection
+            ch.conv.error.clear();
             ch.members.clear();
             self.fx.push(Effect::Changed(Change::Members(ch.id.clone())));
         }
