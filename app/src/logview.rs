@@ -239,6 +239,11 @@ fn qs(s: &str) -> QString {
 pub(crate) const CONVERSATION_ROLES: [&str; 4] = ["place", "name", "kind", "hits"];
 pub(crate) const DAY_ROLES: [&str; 3] = ["day", "label", "hits"];
 
+fn damage(days: &[(String, u16)]) -> Option<String> {
+    let list: Vec<String> = days.iter().map(|(name, day)| format!("{name} ({})", logs::day_label(*day))).collect();
+    (!list.is_empty()).then(|| args(&translate("LogBrowser", "Some lines are damaged and can't be read: %1"), &[&list.join(", ")]))
+}
+
 fn message_row(r: &Record, day: u16, line: usize, me: &str, marked: bool, names: &Names) -> Row {
     let shown = render_plain(&r.text, &[], Some(names));
     row![
@@ -377,6 +382,24 @@ impl qobject::LogBrowser {
         });
     }
 
+    fn load<T: Send + 'static>(
+        self: Pin<&mut Self>,
+        work: impl FnOnce(&dyn Logs) -> std::io::Result<T> + Send + 'static,
+        still_wanted: impl FnOnce(&qobject::LogBrowser) -> bool + Send + 'static,
+        done: impl FnOnce(Pin<&mut qobject::LogBrowser>, T) + Send + 'static,
+    ) {
+        self.background(
+            move |store| Ok((work(&*store)?, store.damaged())),
+            still_wanted,
+            |mut obj, (found, damaged)| {
+                done(obj.as_mut(), found);
+                if let Some(text) = damage(&damaged) {
+                    obj.set_error(qs(&text));
+                }
+            },
+        );
+    }
+
     fn scope_of(&self, scope: &QString) -> Option<(String, fcq_core::export::Scope)> {
         use fcq_core::export::Scope;
         let scope = scope.to_string();
@@ -392,10 +415,11 @@ impl qobject::LogBrowser {
         Some((character, scope))
     }
 
-    fn exported(mut self: Pin<&mut Self>, path: &std::path::Path) {
+    fn exported(mut self: Pin<&mut Self>, path: &std::path::Path, damaged: &[(String, u16)]) {
         let dir = path.parent().map_or_else(String::new, |d| d.to_string_lossy().into_owned());
         let file = path.file_name().map_or_else(String::new, |f| f.to_string_lossy().into_owned());
-        self.as_mut().set_notice(qs(&args(&translate("LogBrowser", "Saved %1 to %2"), &[&file, &dir])));
+        let saved = args(&translate("LogBrowser", "Saved %1 to %2"), &[&file, &dir]);
+        self.as_mut().set_notice(qs(&[Some(saved), damage(damaged)].into_iter().flatten().collect::<Vec<_>>().join("\n")));
         self.set_saved(qs(&path.to_string_lossy()));
     }
 
@@ -410,9 +434,9 @@ impl qobject::LogBrowser {
         let out = settings::expand_dir(&crate::client::global().settings.log_export_dir).unwrap_or_else(settings::downloads_dir);
         self.as_mut().set_notice(QString::default());
         self.as_mut().background(
-            move |store| export::fchat::export(&*store, &character, &scope, format, &directory, &out),
+            move |store| Ok((export::fchat::export(&*store, &character, &scope, format, &directory, &out)?, store.damaged())),
             |_| true,
-            |obj, path| obj.exported(&path),
+            |obj, (path, damaged)| obj.exported(&path, &damaged),
         );
     }
 
@@ -470,12 +494,12 @@ impl qobject::LogBrowser {
                 progress: &progress,
                 cancelled: &|| cancel.load(Relaxed),
             };
-            let result = backend.open().and_then(|store| fcq::export(&*store, &character, &scope, &look, &job, &out));
+            let result = backend.open().and_then(|store| Ok((fcq::export(&*store, &character, &scope, &look, &job, &out)?, store.damaged())));
             // `exporting` ending is the sign it's done.
             let _ = thread.queue_guarded(move |mut obj| {
                 obj.as_mut().set_progress(QString::default());
                 match result {
-                    Ok(path) => obj.as_mut().exported(&path),
+                    Ok((path, damaged)) => obj.as_mut().exported(&path, &damaged),
                     Err(e) if e.kind() == std::io::ErrorKind::Interrupted => obj.as_mut().set_notice(qs(&translate("LogBrowser", "Export cancelled"))),
                     Err(e) => obj.as_mut().set_error(qs(&e.to_string())),
                 }
@@ -625,7 +649,7 @@ impl qobject::LogBrowser {
         self.as_mut().set_conversation_name(qs(&place.name));
         self.as_mut().set_conversation_index(index as i32);
         self.as_mut().rust_mut().open = Some(place.clone());
-        self.background(
+        self.load(
             move |store| {
                 let sizes = store.day_sizes(&place.owner, &place.key)?;
                 let posts = store.day_posts(&place.owner, &place.key)?;
@@ -701,10 +725,14 @@ impl qobject::LogBrowser {
         r.span = Some((at, at));
         r.reading_on = false;
         let id = place.id();
-        self.background(
+        self.load(
             move |store| store.read_day(&place.owner, &place.key, day),
             move |obj| obj.conversation.to_string() == id && obj.reading && obj.span == Some((at, at)),
             move |mut obj, records| {
+                if all && records.is_empty() && at > 0 {
+                    let before = obj.days_of[at - 1].day;
+                    return obj.read(before, target, true);
+                }
                 let marked = match target {
                     Target::Line(i) => Some(i),
                     _ => None,
@@ -748,7 +776,7 @@ impl qobject::LogBrowser {
         let day = self.days_of[next].day;
         self.as_mut().rust_mut().reading_on = true;
         let id = place.id();
-        self.background(
+        self.load(
             move |store| store.read_day(&place.owner, &place.key, day),
             move |obj| obj.conversation.to_string() == id && obj.reading && obj.span == Some((first, last)),
             move |mut obj, records| {
@@ -763,7 +791,9 @@ impl qobject::LogBrowser {
                 if let Some(m) = model(obj.messages) {
                     m.insert(at, rows);
                 }
-                if direction < 0 {
+                if n == 0 {
+                    obj.read_on(direction);
+                } else if direction < 0 {
                     obj.prepended(n);
                 }
             },
@@ -870,10 +900,11 @@ impl qobject::LogBrowser {
             } else {
                 backend.open().and_then(|logs| {
                     let place = place.unwrap_or_default();
-                    logsearch::search(&*logs, &place.owner, &place.key, &needle, MAX_FOUND, |day, hits| send(place.clone(), day, hits))
+                    logsearch::search(&*logs, &place.owner, &place.key, &needle, MAX_FOUND, |day, hits| send(place.clone(), day, hits))?;
+                    Ok(logs.damaged())
                 })
             };
-            let error = result.err().map(|e| e.to_string());
+            let error = result.map_or_else(|e| Some(e.to_string()), |damaged| damage(&damaged));
             let _ = thread.queue_guarded(move |mut obj| {
                 if Arc::ptr_eq(&obj.stop, &stop) {
                     obj.as_mut().set_searching(false);

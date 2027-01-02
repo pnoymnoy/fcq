@@ -3,6 +3,7 @@
 //! case.
 
 use crate::logs::{Logs, Record, kind};
+use std::collections::BTreeSet;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::Mutex;
@@ -61,8 +62,8 @@ pub type Place = (String, String, String);
 
 /// `open` gives each thread its own logs (a store's connection is one thread's). The other
 /// conversations are searched even if one can't be read, and the first error comes back at the end.
-pub fn search_all(open: &(dyn Fn() -> io::Result<Box<dyn Logs>> + Sync), places: &[Place], needle: &str, limit: usize, cancel: &AtomicBool, mut found: impl FnMut(&Place, u16, Hits) -> bool) -> io::Result<()> {
-    let (needle, budget, failed) = (Needle::new(needle), AtomicUsize::new(limit), Mutex::new(None));
+pub fn search_all(open: &(dyn Fn() -> io::Result<Box<dyn Logs>> + Sync), places: &[Place], needle: &str, limit: usize, cancel: &AtomicBool, mut found: impl FnMut(&Place, u16, Hits) -> bool) -> io::Result<Vec<(String, u16)>> {
+    let (needle, budget, failed, damaged) = (Needle::new(needle), AtomicUsize::new(limit), Mutex::new(None), Mutex::new(BTreeSet::new()));
     let fail = |e| {
         failed.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(e);
     };
@@ -80,10 +81,12 @@ pub fn search_all(open: &(dyn Fn() -> io::Result<Box<dyn Logs>> + Sync), places:
             if let Err(e) = search_with(&**logs, &place.0, &place.1, needle, &budget, |day, hits| (hits.is_empty() || tx.send((place, day, hits)).is_ok()) && !stop.load(Relaxed) && !cancel.load(Relaxed)) {
                 fail(e);
             }
+            damaged.lock().unwrap_or_else(|e| e.into_inner()).extend(logs.damaged());
         },
         |(place, day, hits)| found(place, day, hits),
     );
-    failed.into_inner().unwrap_or_else(|e| e.into_inner()).map_or(Ok(()), Err)
+    let damaged = damaged.into_inner().unwrap_or_else(|e| e.into_inner()).into_iter().collect();
+    failed.into_inner().unwrap_or_else(|e| e.into_inner()).map_or(Ok(damaged), Err)
 }
 
 #[cfg(test)]

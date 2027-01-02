@@ -725,6 +725,9 @@ fn append_missing(db: &LogDb, log: &LogStore, (character, file, key, name): &(St
         written.fetch_add(late.len() as u64, Relaxed);
         any = true;
     }
+    if !db.damaged().is_empty() {
+        return Err("damaged record in the log store".into());
+    }
     if !any {
         return Ok(None);
     }

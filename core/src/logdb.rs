@@ -10,7 +10,7 @@ use crate::logs::{Logs, Record, is_long_post, kind, local_day, spans, system_off
 use crate::settings::{self, create_private_dir, private_file as private};
 use rusqlite::{Connection, MAIN_DB, OptionalExtension, params};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fs::OpenOptions;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -187,6 +187,7 @@ pub struct LogDb {
     pub(crate) offset: fn(u32) -> i32,
     live: RefCell<Live>,
     ad_texts: RefCell<HashMap<i64, Arc<str>>>,
+    damaged: RefCell<BTreeSet<(i64, u16)>>,
 }
 
 impl LogDb {
@@ -216,7 +217,7 @@ impl LogDb {
             if version == 0 {
                 conn.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version = {VERSION}; COMMIT"))?;
             }
-            Ok(LogDb { conn, offset, live: RefCell::default(), ad_texts: RefCell::default() })
+            Ok(LogDb { conn, offset, live: RefCell::default(), ad_texts: RefCell::default(), damaged: RefCell::default() })
         })
     }
 
@@ -271,8 +272,10 @@ impl LogDb {
     pub(crate) fn add_block(&self, conv: i64, day: u16, new: &[u8]) -> R<()> {
         let old = self.conn.query_row("SELECT data, size FROM days WHERE conversation = ?1 AND day = ?2", params![conv, day], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, i64>(1)? as usize))).optional()?;
         let old = old.map(|(data, size)| zstd::bulk::decompress(&data, size)).transpose()?.unwrap_or_default();
-        let mut recs: Vec<_> = spans(&old).collect();
-        recs.extend(spans(new));
+        self.write_block(conv, day, spans(&old).chain(spans(new)).collect())
+    }
+
+    fn write_block(&self, conv: i64, day: u16, mut recs: Vec<&[u8]>) -> R<()> {
         recs.sort_by_key(|r| u32::from_le_bytes([r[0], r[1], r[2], r[3]]));
         let raw = recs.concat();
         self.conn.execute(
@@ -288,9 +291,11 @@ impl LogDb {
         let mut q = self.conn.prepare("SELECT DISTINCT conversation, day FROM today WHERE day < ?1 AND (?2 IS NULL OR conversation = ?2)")?;
         let groups = q.query_map(params![before, conv], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, u16>(1)?)))?.collect::<Result<Vec<_>, _>>()?;
         for (conv, day) in groups {
-            let mut q = self.conn.prepare_cached("SELECT record FROM today WHERE conversation = ?1 AND day = ?2 ORDER BY id")?;
-            let rows = q.query_map(params![conv, day], |r| r.get::<_, Vec<u8>>(0))?.collect::<Result<Vec<_>, _>>()?;
-            self.add_block(conv, day, &rows.concat())?;
+            let raw = self.raw_day(conv, None, day)?;
+            if self.is_damaged(conv, day) {
+                continue;
+            }
+            self.write_block(conv, day, spans(&raw).collect())?;
             self.conn.execute("DELETE FROM today WHERE conversation = ?1 AND day = ?2", params![conv, day])?;
         }
         Ok(())
@@ -319,7 +324,7 @@ impl LogDb {
             return Ok(t.clone());
         }
         let blob = self.conn.prepare_cached("SELECT text FROM ads WHERE id = ?1")?.query_row([id], |r| r.get::<_, Vec<u8>>(0)).optional()?;
-        let text: Arc<str> = blob.map(|b| zstd::stream::decode_all(&b[..])).transpose()?.map_or_else(String::new, |t| String::from_utf8_lossy(&t).into_owned()).into();
+        let text: Arc<str> = String::from_utf8_lossy(&zstd::stream::decode_all(&blob.ok_or("damaged record in the log store")?[..])?).into();
         let mut texts = self.ad_texts.borrow_mut();
         if texts.len() >= 4096 {
             texts.clear();
@@ -328,17 +333,28 @@ impl LogDb {
         Ok(text)
     }
 
+    fn ad_text_on(&self, conv: i64, day: u16, id: i64) -> Arc<str> {
+        self.ad_text(id).unwrap_or_else(|_| {
+            self.damaged.borrow_mut().insert((conv, day));
+            "".into()
+        })
+    }
+
+    fn is_damaged(&self, conv: i64, day: u16) -> bool {
+        self.damaged.borrow().contains(&(conv, day))
+    }
+
     fn ad_of(b: &[u8]) -> Option<i64> {
         let s = b[5] as usize;
         (b[4] == kind::AD && b.len() == s + 18).then(|| i64::from_le_bytes(b[8 + s..16 + s].try_into().unwrap()))
     }
 
-    fn records(&self, raw: &[u8]) -> R<Vec<Record>> {
+    fn records(&self, conv: i64, day: u16, raw: &[u8]) -> R<Vec<Record>> {
         let mut out = Vec::new();
         for b in spans(raw) {
             let (mut rec, _) = Record::decode(b).ok_or("damaged record in the log store")?;
             if let Some(id) = Self::ad_of(b) {
-                rec.text = self.ad_text(id)?.to_string();
+                rec.text = self.ad_text_on(conv, day, id).to_string();
             }
             out.push(rec);
         }
@@ -349,10 +365,20 @@ impl LogDb {
     /// With `who`, only the records within that character's presence that day, plus `AROUND`.
     fn raw_day(&self, conv: i64, who: Option<&str>, day: u16) -> R<Vec<u8>> {
         let block = self.conn.prepare_cached("SELECT data, size FROM days WHERE conversation = ?1 AND day = ?2")?.query_row(params![conv, day], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, i64>(1)? as usize))).optional()?;
-        let mut raw = block.map(|(data, size)| zstd::bulk::decompress(&data, size)).transpose()?.unwrap_or_default();
+        let readable = |b: &[u8]| spans(b).map(<[u8]>::len).sum::<usize>();
+        let (mut raw, mut whole) = (Vec::new(), true);
+        if let Some((data, size)) = block {
+            raw = zstd::bulk::decompress(&data, size).unwrap_or_default();
+            raw.truncate(readable(&raw));
+            whole = raw.len() == size;
+        }
         let mut q = self.conn.prepare_cached("SELECT record FROM today WHERE conversation = ?1 AND day = ?2 ORDER BY id")?;
         for r in q.query_map(params![conv, day], |r| r.get::<_, Vec<u8>>(0))? {
-            raw.extend(r?);
+            let r = r?;
+            if readable(&r) == r.len() { raw.extend(r) } else { whole = false }
+        }
+        if !whole {
+            self.damaged.borrow_mut().insert((conv, day));
         }
         let Some(who) = who.filter(|w| !w.is_empty()) else { return Ok(raw) };
         let span = self.conn.prepare_cached("SELECT first, last FROM seen WHERE conversation = ?1 AND owner = ?2 AND day = ?3")?.query_row(params![conv, who, day], |r| Ok((r.get::<_, u32>(0)?, r.get::<_, u32>(1)?))).optional()?;
@@ -454,7 +480,12 @@ impl Logs for LogDb {
                     match who.get(&day) {
                         // Only this character was there: everything stored is theirs.
                         Some((true, false)) => {}
-                        Some((true, true)) => *size = self.raw_day(conv, Some(character), day)?.len() as u64,
+                        Some((true, true)) => {
+                            let mine = self.raw_day(conv, Some(character), day)?.len() as u64;
+                            if mine > 0 || !self.is_damaged(conv, day) {
+                                *size = mine;
+                            }
+                        }
                         _ => *size = 0,
                     }
                     if *size == 0 {
@@ -471,7 +502,7 @@ impl Logs for LogDb {
     fn read_day(&self, character: &str, key: &str, day: u16) -> io::Result<Vec<Record>> {
         run(|| {
             let Some((conv, channel)) = self.find(character, key)? else { return Ok(Vec::new()) };
-            self.records(&self.raw_day(conv, channel.then_some(character), day)?)
+            self.records(conv, day, &self.raw_day(conv, channel.then_some(character), day)?)
         })
     }
     fn name(&self, character: &str, key: &str) -> io::Result<String> {
@@ -497,7 +528,7 @@ impl Logs for LogDb {
             let mut out = Vec::new();
             for (at, &i) in order.iter().enumerate() {
                 let b = recs[i];
-                let ad = Self::ad_of(b).map(|id| self.ad_text(id)).transpose()?;
+                let ad = Self::ad_of(b).map(|id| self.ad_text_on(conv, day, id));
                 if needle.matches_raw(b, ad.as_deref().map(str::as_bytes)) {
                     let (mut rec, _) = Record::decode(b).ok_or("damaged record in the log store")?;
                     if let Some(text) = ad {
@@ -511,6 +542,10 @@ impl Logs for LogDb {
             }
             Ok(out)
         })
+    }
+    fn damaged(&self) -> Vec<(String, u16)> {
+        let name = |id| self.conn.query_row("SELECT name FROM conversations WHERE id = ?1", [id], |r| r.get(0)).unwrap_or_default();
+        self.damaged.borrow().iter().map(|&(conv, day)| (name(conv), day)).collect()
     }
     fn places(&self) -> io::Result<Vec<(String, String, String)>> {
         run(|| {
@@ -716,6 +751,28 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), before);
         std::fs::write(&path, b"this is not a database, and long enough to be read as a header").unwrap();
         assert!(LogDb::open(&path).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_damaged_day_leaves_the_rest_readable_and_is_named() {
+        let dir = tmp("damaged-day");
+        let db = open(&dir);
+        let say = |day: u32, i: u32| db.append("Me", "bob", "Bob", &rec(day * DAY + i, 0, "Bob", &format!("hi {day}.{i}"))).unwrap();
+        (0..3).for_each(|day| (1..4).for_each(|i| say(day, i)));
+        db.conn.execute_batch("UPDATE days SET data = zeroblob(length(data)) WHERE day = 1; UPDATE today SET record = substr(record, 2) WHERE id = (SELECT MIN(id) + 1 FROM today)").unwrap();
+        assert_eq!(db.day_posts("Me", "bob").unwrap().len(), 3);
+        assert_eq!(db.damaged(), [("Bob".into(), 1), ("Bob".into(), 2)]);
+        let mut found = Vec::new();
+        crate::logsearch::search(&db, "Me", "bob", "hi", usize::MAX, |_, hits| {
+            found.extend(hits.into_iter().map(|(_, r)| r.text));
+            true
+        })
+        .unwrap();
+        assert_eq!(found, ["hi 2.1", "hi 2.3", "hi 0.1", "hi 0.2", "hi 0.3"]);
+        say(3, 1);
+        assert_eq!(count(&db, "SELECT COUNT(*) FROM today WHERE day = 2"), 3, "a damaged line isn't dropped as its day ends");
+        assert_eq!(db.backlog("Me", "bob", 100).unwrap().len(), 6);
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -208,6 +208,9 @@ pub fn export(store: &dyn Logs, character: &str, scope: &Scope, format: Format, 
 fn add_days<W: Write + Seek>(zip: &mut zip::ZipWriter<W>, store: &dyn Logs, character: &str, key: &str, folder: &str, format: Format, dir: &Directory) -> io::Result<()> {
     for (day, _) in store.day_sizes(character, key)? {
         let records = store.read_day(character, key, day)?;
+        if records.is_empty() {
+            continue;
+        }
         let mut options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         if let Some(t) = records.last().and_then(|r| Local.timestamp_opt(r.time as i64, 0).single())
             && let Ok(t) = zip::DateTime::from_date_and_time(t.year() as u16, t.month() as u8, t.day() as u8, t.hour() as u8, t.minute() as u8, t.second() as u8)

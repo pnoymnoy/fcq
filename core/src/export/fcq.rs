@@ -345,6 +345,9 @@ fn conversation_page(store: &dyn Logs, character: &str, key: &str, days: Option<
             return Err(cancelled());
         }
         let records = store.read_day(character, key, day)?;
+        if records.is_empty() {
+            continue;
+        }
         let mut messages = Vec::with_capacity(records.len());
         for r in &records {
             let lower = r.sender.to_lowercase();

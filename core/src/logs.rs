@@ -220,6 +220,9 @@ pub trait Logs {
         let days = self.day_sizes(character, key)?;
         days.into_iter().map(|(day, _)| Ok((day, self.read_day(character, key, day)?.iter().filter(|r| is_long_post(r)).count() as u32))).collect()
     }
+    fn damaged(&self) -> Vec<(String, u16)> {
+        Vec::new()
+    }
     /// Our store has a channel once, as character "" (shared by the own characters).
     fn places(&self) -> io::Result<Vec<(String, String, String)>> {
         let mut out = Vec::new();
