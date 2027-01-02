@@ -8,7 +8,7 @@
 
 use crate::logs::{Logs, Record, is_long_post, kind, local_day, spans, system_offset};
 use crate::settings::{self, create_private_dir, private_file as private};
-use rusqlite::{Connection, MAIN_DB, OptionalExtension, params};
+use rusqlite::{Connection, MAIN_DB, OptionalExtension, Transaction, TransactionBehavior, params};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fs::OpenOptions;
@@ -107,6 +107,7 @@ pub(crate) fn ad_ref(rec: &Record, id: i64) -> R<Vec<u8>> {
 /// What a conversation holds around `day` (the day before and after too, a copy can cross
 /// midnight), by the encoded record without its time: the times of each.
 pub(crate) fn stored_around(conn: &Connection, owner: &str, key: &str, day: u16) -> R<HashMap<Vec<u8>, Vec<u32>>> {
+    let _snapshot = conn.unchecked_transaction()?;
     let mut raw = Vec::new();
     for day in day.saturating_sub(1)..=day.saturating_add(1) {
         let block = conn
@@ -304,7 +305,7 @@ impl LogDb {
     pub fn close_old(&self) -> io::Result<()> {
         run(|| {
             let now = crate::settings::now_secs() as u32;
-            let tx = self.conn.unchecked_transaction()?;
+            let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
             self.close(None, self.day(now))?;
             Ok(tx.commit()?)
         })
@@ -364,6 +365,7 @@ impl LogDb {
 
     /// With `who`, only the records within that character's presence that day, plus `AROUND`.
     fn raw_day(&self, conv: i64, who: Option<&str>, day: u16) -> R<Vec<u8>> {
+        let _snapshot = self.conn.is_autocommit().then(|| self.conn.unchecked_transaction()).transpose()?;
         let block = self.conn.prepare_cached("SELECT data, size FROM days WHERE conversation = ?1 AND day = ?2")?.query_row(params![conv, day], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, i64>(1)? as usize))).optional()?;
         let readable = |b: &[u8]| spans(b).map(<[u8]>::len).sum::<usize>();
         let (mut raw, mut whole) = (Vec::new(), true);
@@ -393,7 +395,7 @@ impl Logs for LogDb {
         let done = run(|| {
             let channel = key.starts_with('#');
             let day = self.day(rec.time);
-            let tx = self.conn.unchecked_transaction()?;
+            let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
             let conv = self.conv_id(key, if channel { "" } else { character }, name, true)?;
             if channel {
                 self.conn.prepare_cached(SEEN)?.execute(params![conv, character, day, rec.time, rec.time])?;
