@@ -62,6 +62,12 @@ pub fn log(w: LogWrite) {
         let result = match &w.backend {
             Backend::Folder(root) => LogStore::new(root).append(&w.character, &w.key, &w.name, &w.record),
             Backend::Store => STORE.with_borrow_mut(|db| {
+                // SQLite goes on writing into a deleted file without an error.
+                #[cfg(unix)]
+                if db.take_if(|db| db.moved()).is_some() {
+                    let text = crate::qapp::args(&crate::qapp::translate("Client", "Couldn't find the logs at %1, so new ones start there."), &[&db_path().display().to_string()]);
+                    crate::client::report(&Default::default(), Err(text));
+                }
                 if db.is_none() {
                     *db = Some(LogDb::open(&db_path())?);
                 }

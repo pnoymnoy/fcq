@@ -222,6 +222,12 @@ impl LogDb {
         })
     }
 
+    #[cfg(unix)]
+    pub fn moved(&self) -> bool {
+        let mut moved = 0;
+        self.conn.file_control(Some(MAIN_DB), rusqlite::FileControl::HasMoved(&mut moved)).is_ok() && moved != 0
+    }
+
     fn day(&self, time: u32) -> u16 {
         local_day(time, (self.offset)(time))
     }
