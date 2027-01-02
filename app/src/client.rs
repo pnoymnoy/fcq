@@ -1094,7 +1094,7 @@ impl qobject::ChatClient {
                     let text = args(&translate("Client", "%1 couldn't create its socket. Starting %1 again will make a second copy of the program."), &[fcq_core::branding::DISPLAY_NAME]);
                     fx.extend(state.problem(&text, now()));
                 }
-                for text in settings::set_aside_notes() {
+                for text in settings::start_notes() {
                     fx.extend(state.problem(&text, now()));
                 }
                 self.connection.fetch_add(1, Ordering::Relaxed);

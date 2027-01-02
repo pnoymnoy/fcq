@@ -733,7 +733,7 @@ pub fn load<T: DeserializeOwned + Serialize + Default + Clone>(path: &Path) -> T
     })
 }
 
-static SET_ASIDE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+static START_NOTES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 fn set_aside(path: &Path, what: &str) {
     let secs = now_secs();
@@ -743,12 +743,16 @@ fn set_aside(path: &Path, what: &str) {
         Ok(()) => format!("{}: {what}; the file as it was is {}", path.display(), aside.display()),
         Err(moved) => format!("{}: {what}; couldn't move the file aside ({moved}), so the next save replaces it", path.display()),
     };
-    eprintln!("{note}");
-    SET_ASIDE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(note);
+    add_start_note(note);
 }
 
-pub fn set_aside_notes() -> Vec<String> {
-    std::mem::take(&mut *SET_ASIDE.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+pub fn add_start_note(note: String) {
+    eprintln!("{note}");
+    START_NOTES.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(note);
+}
+
+pub fn start_notes() -> Vec<String> {
+    std::mem::take(&mut *START_NOTES.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
 }
 
 pub(crate) fn create_private_dir(dir: &Path) -> io::Result<()> {
@@ -1010,7 +1014,7 @@ mod tests {
         if fs::read(&path).is_err() {
             assert_eq!(load::<Global>(&path), Global::default());
             assert!(!path.exists(), "moved aside, so a save can't replace it");
-            assert!(set_aside_notes().iter().any(|n| n.contains("couldn't read it")));
+            assert!(start_notes().iter().any(|n| n.contains("couldn't read it")));
         }
         let _ = fs::remove_dir_all(dir);
     }

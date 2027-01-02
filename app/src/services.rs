@@ -57,6 +57,10 @@ pub fn log_backend() -> Backend {
     if g.wants_folder() || STORE_PROBLEM.get().is_some() { Backend::Folder(g.log_root()) } else { Backend::Store }
 }
 
+pub fn logs_missing(place: &std::path::Path) -> String {
+    crate::qapp::args(&crate::qapp::translate("Client", "Couldn't find the logs at %1, so new ones start there."), &[&place.display().to_string()])
+}
+
 pub fn log(w: LogWrite) {
     write_later(move || {
         let result = match &w.backend {
@@ -65,8 +69,7 @@ pub fn log(w: LogWrite) {
                 // SQLite goes on writing into a deleted file without an error.
                 #[cfg(unix)]
                 if db.take_if(|db| db.moved()).is_some() {
-                    let text = crate::qapp::args(&crate::qapp::translate("Client", "Couldn't find the logs at %1, so new ones start there."), &[&db_path().display().to_string()]);
-                    crate::client::report(&Default::default(), Err(text));
+                    crate::client::report(&Default::default(), Err(logs_missing(&db_path())));
                 }
                 if db.is_none() {
                     *db = Some(LogDb::open(&db_path())?);

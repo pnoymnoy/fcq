@@ -23,11 +23,12 @@ static START: OnceLock<&str> = OnceLock::new();
 static PLAN: Mutex<Option<Value>> = Mutex::new(None);
 
 pub fn prepare() {
-    let (want_store, root) = {
+    let (want_store, root, chosen) = {
         let mut g = global();
+        let chosen = !g.log_backend.is_empty();
         // First start: someone with logs in F-Chat's folder keeps logging there, so answering
         // "Not now" doesn't leave them on an empty store. Saved, so it can't switch on its own.
-        if g.log_backend.is_empty() {
+        if !chosen {
             if logdb::db_path().exists() {
                 g.use_store();
                 g.bring_over_asked = true;
@@ -39,12 +40,17 @@ pub fn prepare() {
             }
             save_global(&g);
         }
-        (!g.wants_folder(), g.log_root())
+        (!g.wants_folder(), g.log_root(), chosen)
     };
+    let place = if want_store { logdb::db_path() } else { root.clone() };
+    let missing = chosen && !place.exists();
     if let (_, Some(e)) = logdb::choose(want_store, &root, &logdb::db_path()) {
         let _ = crate::services::STORE_PROBLEM.set(e.to_string());
         let _ = START.set("");
         return;
+    }
+    if missing {
+        settings::add_start_note(crate::services::logs_missing(&place));
     }
     let pending = {
         let mut g = global();
